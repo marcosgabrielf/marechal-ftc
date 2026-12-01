@@ -5,7 +5,6 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.vision.VisionPortal;
@@ -19,39 +18,33 @@ import java.util.List;
 /** Repete percurso e mecanismos, corrigindo cada roda pelo proprio encoder. */
 @Autonomous(name = "Marechal - Auto Repetir", group = "Equipe")
 public class MarechalAutoRepetir extends LinearOpMode {
-    private static final double GANHO_TICK = 0.002;
-    private static final double CORRECAO_MAXIMA = 0.18;
-    private static final int FOLGA_TICKS = 15;
-    private static final double TOLERANCIA_GRAUS = 2.0;
-    private static final double GANHO_MIRA = 0.015;
-    private static final double GIRO_MINIMO = 0.10;
-    private static final double GIRO_MAXIMO = 0.23;
-    private static final double LIMITE_MIRA_S = 3.0;
+    private boolean cameraFalhou;
+    private String tagsVisiveis = "NENHUMA";
 
     @Override
     public void runOpMode() throws InterruptedException {
-        DcMotor esquerdo = hardwareMap.get(DcMotor.class, "esquerdo");
-        DcMotor direito = hardwareMap.get(DcMotor.class, "direito");
-        esquerdo.setDirection(DcMotorSimple.Direction.REVERSE);
-        direito.setDirection(DcMotorSimple.Direction.REVERSE);
+        DcMotor esquerdo = hardwareMap.get(DcMotor.class, MarechalConfig.ESQUERDO);
+        DcMotor direito = hardwareMap.get(DcMotor.class, MarechalConfig.DIREITO);
+        esquerdo.setDirection(MarechalConfig.DIRECAO_ESQUERDO);
+        direito.setDirection(MarechalConfig.DIRECAO_DIREITO);
         esquerdo.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         direito.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        esquerdo.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        direito.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        esquerdo.setZeroPowerBehavior(MarechalConfig.ZERO_TRACAO);
+        direito.setZeroPowerBehavior(MarechalConfig.ZERO_TRACAO);
         esquerdo.setPower(0);
         direito.setPower(0);
-        DcMotor coletor = hardwareMap.get(DcMotor.class, "coletor");
-        CRServo pux = hardwareMap.get(CRServo.class, "pux");
+        DcMotor coletor = hardwareMap.get(DcMotor.class, MarechalConfig.COLETOR);
+        CRServo pux = hardwareMap.get(CRServo.class, MarechalConfig.PUX);
         MarechalLancador lancador = new MarechalLancador(
-            hardwareMap.get(DcMotorEx.class, "lancador"));
+            hardwareMap.get(DcMotorEx.class, MarechalConfig.LANCADOR));
         coletor.setPower(0);
         pux.setPower(0);
         AprilTagProcessor tags = null;
         VisionPortal portal = null;
         String estadoCamera = "WEBCAM AUSENTE";
-        List<WebcamName> cameras = hardwareMap.getAll(WebcamName.class);
-        if (!cameras.isEmpty()) {
-            try {
+        try {
+            List<WebcamName> cameras = hardwareMap.getAll(WebcamName.class);
+            if (!cameras.isEmpty()) {
                 tags = new AprilTagProcessor.Builder()
                     .setTagLibrary(AprilTagGameDatabase.getBioBuzzTagLibrary())
                     .build();
@@ -59,28 +52,33 @@ public class MarechalAutoRepetir extends LinearOpMode {
                 portal = new VisionPortal.Builder().setCamera(cameras.get(0))
                     .addProcessor(tags).build();
                 estadoCamera = "INICIANDO";
-            } catch (RuntimeException erro) {
-                estadoCamera = "FALHA NA WEBCAM";
-                if (portal != null) { portal.close(); portal = null; }
-                tags = null;
             }
+        } catch (RuntimeException erro) {
+            estadoCamera = "FALHA NA WEBCAM: SEM MIRA";
+            cameraFalhou = true;
+            if (portal != null) {
+                try { portal.close(); } catch (RuntimeException ignorado) { }
+                portal = null;
+            }
+            tags = null;
         }
 
         MarechalGravacao.Trajeto trajeto = null;
         String erroLeitura = null;
 
         try {
-            String alianca = "BLUE";
+            String alianca = "";
             int slot = 1;
             int slotCarregado = 0;
             boolean slotEsquerdaAntes = false, slotDireitaAntes = false;
             while (opModeInInit()) {
-                if (gamepad1.x) alianca = "BLUE";
-                if (gamepad1.b) alianca = "RED";
+                telemetry.addData("Versao", MarechalConfig.VERSAO);
+                if (gamepad1.x) alianca = MarechalTags.AZUL;
+                if (gamepad1.b) alianca = MarechalTags.VERMELHO;
                 if (gamepad1.dpad_left && !slotEsquerdaAntes)
                     slot = Math.max(1, slot - 1);
                 if (gamepad1.dpad_right && !slotDireitaAntes)
-                    slot = Math.min(MarechalGravacao.MAX_SLOTS, slot + 1);
+                    slot = Math.min(MarechalConfig.NUMERO_SLOTS, slot + 1);
                 slotEsquerdaAntes = gamepad1.dpad_left;
                 slotDireitaAntes = gamepad1.dpad_right;
                 if (slot != slotCarregado) {
@@ -94,12 +92,34 @@ public class MarechalAutoRepetir extends LinearOpMode {
                     }
                 }
                 AprilTagClusterDetection alvoInit = encontrarAlvo(tags, alianca);
+                if (portal != null && !cameraFalhou) {
+                    try { estadoCamera = String.valueOf(portal.getCameraState()); }
+                    catch (RuntimeException erro) { cameraFalhou = true; }
+                }
+                double bateria = MarechalDiagnostico.tensaoBateria(hardwareMap);
                 telemetry.addLine("INIT: X azul, B vermelho. START inicia.");
+                telemetry.addLine(MarechalTags.escolhida(alianca) ?
+                    ">>> ALIANCA: " + MarechalTags.nomeAlianca(alianca) + " <<<" :
+                    ">>> " + MarechalTags.nomeAlianca(alianca) + " <<<");
                 telemetry.addLine("D-pad esquerda/direita: escolhe a gravacao.");
-                telemetry.addData("Slot selecionado", slot + " / " + MarechalGravacao.MAX_SLOTS);
-                telemetry.addData("Alianca", alianca);
-                telemetry.addData("Webcam", tags == null ? estadoCamera :
-                    alvoInit == null ? "SEM TAG VISIVEL" : alvoInit.metadata.name);
+                telemetry.addData("Slot selecionado", slot + " / " + MarechalConfig.NUMERO_SLOTS);
+                telemetry.addData("Webcam", cameraFalhou ? "FALHA: SEM MIRA" : estadoCamera);
+                telemetry.addData("Tags vistas", tagsVisiveis);
+                telemetry.addData("Alvo", alvoInit == null ? "NAO VISIVEL" : alvoInit.metadata.name);
+                telemetry.addData("Bateria", Double.isNaN(bateria) ? "SEM LEITURA" :
+                    MarechalConfig.format("%.1f V", bateria));
+                if (!MarechalTags.escolhida(alianca))
+                    telemetry.addLine("AVISO: escolha a alianca com X ou B.");
+                if (cameraFalhou || tags == null)
+                    telemetry.addLine("AVISO: sem mira; percurso ainda funciona.");
+                else if ("ERROR".equals(estadoCamera) || "CLOSED".equals(estadoCamera))
+                    telemetry.addLine("AVISO: webcam indisponivel; percurso ainda funciona.");
+                else if ("NENHUMA".equals(tagsVisiveis))
+                    telemetry.addLine("AVISO: nenhuma tag visivel; sem mira por enquanto.");
+                if (Double.isNaN(bateria))
+                    telemetry.addLine("AVISO: tensao da bateria indisponivel.");
+                else if (bateria < MarechalDiagnostico.BATERIA_BAIXA_V)
+                    telemetry.addLine("AVISO: bateria baixa; confira a carga.");
                 if (trajeto == null) {
                     telemetry.addLine("SLOT VAZIO: use Gravar Percurso.");
                     if (erroLeitura != null) telemetry.addData("Erro", erroLeitura);
@@ -119,7 +139,9 @@ public class MarechalAutoRepetir extends LinearOpMode {
             String resultado = trajeto == null ? "SLOT VAZIO: PARADO" :
                 "SLOT " + slot + " CONCLUIDO";
             if (trajeto != null) {
-                String estadoMira = "SEM TAG VISIVEL";
+                String estadoMira = tags == null ? estadoCamera :
+                    !MarechalTags.escolhida(alianca) ? "ALIANCA NAO ESCOLHIDA: SEM MIRA" :
+                    "SEM TAG VISIVEL";
                 if (encontrarAlvo(tags, alianca) != null)
                     estadoMira = alinhar(tags, alianca, esquerdo, direito,
                         coletor, pux, lancador, false);
@@ -130,7 +152,7 @@ public class MarechalAutoRepetir extends LinearOpMode {
                 boolean alimentacaoAntes = false;
                 tempo.reset();
                 while (opModeIsActive() && tempo.seconds() - pausaMira < trajeto.duracao &&
-                        tempo.seconds() < MarechalGravacao.DURACAO_MAXIMA + 10.0) {
+                        tempo.seconds() < MarechalConfig.DURACAO_MAXIMA_GRAVACAO_S + 10.0) {
                     double agora = tempo.seconds() - pausaMira;
                     while (indice + 1 < trajeto.amostras.size() - 1 &&
                             trajeto.amostras.get(indice + 1).tempo <= agora)
@@ -176,7 +198,8 @@ public class MarechalAutoRepetir extends LinearOpMode {
 
                     int alvo = a.alvoLancador;
                     if (alvo != lancador.alvo())
-                        lancador.ajustarAlvo((alvo - lancador.alvo()) / 50);
+                        lancador.ajustarAlvo((alvo - lancador.alvo()) /
+                            MarechalConfig.LANCADOR_PASSO);
                     lancador.atualizar(a.lancadorAtivo);
                     coletor.setPower(a.coletor);
                     pux.setPower(a.pux > 0 && !lancador.pronto() ? 0 : a.pux);
@@ -187,7 +210,9 @@ public class MarechalAutoRepetir extends LinearOpMode {
                         " / " + Math.round(erroDireito) + " ticks");
                     telemetry.addData("Lancador", lancador.alvo() + " / " +
                         Math.round(lancador.velocidade()) + " / " + lancador.estado());
-                    telemetry.addData("Mira webcam", estadoMira);
+                    telemetry.addData("Mira webcam", cameraFalhou ?
+                        "FALHA: SEM MIRA; PERCURSO CONTINUA" : estadoMira);
+                    telemetry.addData("Tags vistas", tagsVisiveis);
                     telemetry.update();
                     idle();
                 }
@@ -219,15 +244,19 @@ public class MarechalAutoRepetir extends LinearOpMode {
                           boolean manterLancador) {
         ElapsedTime relogio = new ElapsedTime();
         double dentroDesde = -1;
-        String estado = "TAG PERDIDA";
+        String estado = "INTERROMPIDO";
         coletor.setPower(0);
         pux.setPower(0);
-        while (opModeIsActive() && relogio.seconds() < LIMITE_MIRA_S) {
+        while (opModeIsActive() && relogio.seconds() <
+                MarechalConfig.MIRA_LIMITE_REPETIR_S) {
             AprilTagClusterDetection alvo = encontrarAlvo(tags, alianca);
-            if (alvo == null) break;
+            if (alvo == null) {
+                estado = cameraFalhou ? "FALHA NA WEBCAM" : "TAG PERDIDA";
+                break;
+            }
             double erro = alvo.ftcPose.bearing;
             double giro = 0;
-            if (Math.abs(erro) <= TOLERANCIA_GRAUS) {
+            if (Math.abs(erro) <= MarechalConfig.MIRA_TOLERANCIA_GRAUS) {
                 if (dentroDesde < 0) dentroDesde = relogio.seconds();
                 if (relogio.seconds() - dentroDesde >= 0.20) {
                     estado = "ALINHADO";
@@ -235,8 +264,9 @@ public class MarechalAutoRepetir extends LinearOpMode {
                 }
             } else {
                 dentroDesde = -1;
-                giro = limitar(Math.abs(erro) * GANHO_MIRA,
-                    GIRO_MINIMO, GIRO_MAXIMO);
+                giro = limitar(Math.abs(erro) * MarechalConfig.MIRA_GANHO,
+                    MarechalConfig.MIRA_GIRO_MINIMO,
+                    MarechalConfig.MIRA_GIRO_MAXIMO);
                 if (erro > 0) giro = -giro;
             }
             esquerdo.setPower(giro);
@@ -246,24 +276,34 @@ public class MarechalAutoRepetir extends LinearOpMode {
                 alvo.metadata.name);
             telemetry.update();
             idle();
-            estado = "LIMITE DE TEMPO";
         }
         esquerdo.setPower(0);
         direito.setPower(0);
+        if (opModeIsActive() && relogio.seconds() >=
+                MarechalConfig.MIRA_LIMITE_REPETIR_S &&
+                "INTERROMPIDO".equals(estado))
+            estado = "LIMITE DE TEMPO";
         return estado;
     }
 
-    private static AprilTagClusterDetection encontrarAlvo(AprilTagProcessor tags,
+    private AprilTagClusterDetection encontrarAlvo(AprilTagProcessor tags,
                                                             String alianca) {
         if (tags == null) return null;
         AprilTagClusterDetection melhor = null;
-        for (AprilTagDetection deteccao : tags.getDetections()) {
+        List<AprilTagDetection> deteccoes;
+        try {
+            deteccoes = tags.getDetections();
+        } catch (RuntimeException erro) {
+            cameraFalhou = true;
+            tagsVisiveis = "FALHA NA LEITURA";
+            return null;
+        }
+        tagsVisiveis = MarechalTags.vistos(deteccoes);
+        if (deteccoes == null) return null;
+        for (AprilTagDetection deteccao : deteccoes) {
             if (!(deteccao instanceof AprilTagClusterDetection)) continue;
             AprilTagClusterDetection celula = (AprilTagClusterDetection) deteccao;
-            if (celula.metadata == null || celula.ftcPose == null) continue;
-            if (!celula.metadata.name.toUpperCase().startsWith(
-                    alianca.substring(0, 1))) continue;
-            if (Math.abs(celula.ftcPose.roll) >= 90.0) continue;
+            if (!MarechalTags.alvoValido(celula, alianca)) continue;
             if (melhor == null || Math.abs(celula.ftcPose.bearing) <
                     Math.abs(melhor.ftcPose.bearing)) melhor = celula;
         }
@@ -271,17 +311,20 @@ public class MarechalAutoRepetir extends LinearOpMode {
     }
 
     private static double correcao(double erro) {
-        if (Math.abs(erro) <= FOLGA_TICKS) return 0;
-        return limitar(Math.copySign(Math.abs(erro) - FOLGA_TICKS, erro) *
-            GANHO_TICK, -CORRECAO_MAXIMA, CORRECAO_MAXIMA);
+        if (Math.abs(erro) <= MarechalConfig.TRACAO_FOLGA_TICKS) return 0;
+        return limitar(Math.copySign(Math.abs(erro) -
+            MarechalConfig.TRACAO_FOLGA_TICKS, erro) *
+            MarechalConfig.TRACAO_GANHO_TICK,
+            -MarechalConfig.TRACAO_CORRECAO_MAXIMA,
+            MarechalConfig.TRACAO_CORRECAO_MAXIMA);
     }
 
     private static double misturar(double a, double b, double fracao) {
         return a + (b - a) * fracao;
     }
 
-    private static double decimal(double valor) {
-        return Math.round(valor * 10.0) / 10.0;
+    private static String decimal(double valor) {
+        return MarechalConfig.format("%.1f", valor);
     }
 
     private static double limitar(double valor, double minimo, double maximo) {

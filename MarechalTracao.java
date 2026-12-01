@@ -2,15 +2,7 @@ package org.firstinspires.ftc.teamcode;
 
 /** Mistura de aceleracao e curva para os dois motores de tracao. */
 final class MarechalTracao {
-    private static final double POTENCIA_INICIAL = 0.85;
-    private static final double POTENCIA_MINIMA = 0.40;
-    private static final double POTENCIA_MAXIMA = 1.00;
-    private static final double PASSO_POTENCIA = 0.05;
-    private static final double ZONA_MORTA = 0.05;
-    private static final double ACELERACAO_POR_SEGUNDO = 4.5;
-    private static final double DESACELERACAO_POR_SEGUNDO = 3.0;
-
-    private double limite = POTENCIA_INICIAL;
+    private double limite = MarechalConfig.TRACAO_INICIAL;
     private boolean frenteInvertida;
     private double esquerda;
     private double direita;
@@ -42,6 +34,12 @@ final class MarechalTracao {
         aplicarAlvo(alvoEsquerda, alvoDireita);
     }
 
+    void pararMira() {
+        esquerda = 0;
+        direita = 0;
+        ultimoTempoNs = System.nanoTime();
+    }
+
     double esquerda() { return esquerda; }
     double direita() { return direita; }
     double limite() { return limite; }
@@ -52,9 +50,9 @@ final class MarechalTracao {
     }
 
     void ajustarLimite(int direcao) {
-        limite = Math.max(POTENCIA_MINIMA,
-            Math.min(POTENCIA_MAXIMA,
-                Math.round((limite + direcao * PASSO_POTENCIA) * 100.0) / 100.0));
+        limite = Math.max(MarechalConfig.TRACAO_MINIMA,
+            Math.min(MarechalConfig.TRACAO_MAXIMA,
+                Math.round((limite + direcao * MarechalConfig.TRACAO_PASSO) * 100.0) / 100.0));
     }
 
     private void aplicarAlvo(double alvoEsquerda, double alvoDireita) {
@@ -68,8 +66,9 @@ final class MarechalTracao {
 
     private static double curva(double entrada, double pesoCubico) {
         double valor = Math.abs(entrada);
-        if (valor <= ZONA_MORTA) return 0.0;
-        double ajustado = (valor - ZONA_MORTA) / (1.0 - ZONA_MORTA);
+        if (valor <= MarechalConfig.TRACAO_ZONA_MORTA) return 0.0;
+        double ajustado = (valor - MarechalConfig.TRACAO_ZONA_MORTA) /
+            (1.0 - MarechalConfig.TRACAO_ZONA_MORTA);
         double suave = (1.0 - pesoCubico) * ajustado +
             pesoCubico * ajustado * ajustado * ajustado;
         return Math.copySign(suave, entrada);
@@ -77,7 +76,8 @@ final class MarechalTracao {
 
     private static double aproximar(double atual, double alvo, double intervalo) {
         double taxa = Math.abs(alvo) < Math.abs(atual) ?
-            DESACELERACAO_POR_SEGUNDO : ACELERACAO_POR_SEGUNDO;
+            MarechalConfig.TRACAO_DESACELERACAO_S :
+            MarechalConfig.TRACAO_ACELERACAO_S;
         double passo = taxa * intervalo;
         if (alvo > atual) return Math.min(alvo, atual + passo);
         return Math.max(alvo, atual - passo);

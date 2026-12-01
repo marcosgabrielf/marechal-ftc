@@ -4,14 +4,15 @@ import android.content.Context;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.FileNotFoundException;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
 /** Formato v2: tempo, rodas, encoders e mecanismos. */
 final class MarechalGravacao {
-    static final double DURACAO_MAXIMA = 25.0;
-    static final int MAX_SLOTS = 10;
     // O slot 1 usa o nome antigo para preservar o percurso ja gravado.
     private static final String ARQUIVO = "marechal_trajeto_gravado_v2.bin";
     private static final int ASSINATURA = 0x4D475232;
@@ -70,20 +71,26 @@ final class MarechalGravacao {
     }
 
     static boolean existe(Context contexto, int slot) {
-        return contexto.getFileStreamPath(nomeArquivo(slot)).exists();
+        File base = contexto.getFileStreamPath(nomeArquivo(slot));
+        return base.exists() || new File(base.getPath() + ".bak").exists();
     }
 
     private static String nomeArquivo(int slot) {
-        if (slot < 1 || slot > MAX_SLOTS)
-            throw new IllegalArgumentException("Slot fora de 1 a " + MAX_SLOTS);
+        if (slot < 1 || slot > MarechalConfig.NUMERO_SLOTS)
+            throw new IllegalArgumentException("Slot fora de 1 a " +
+                MarechalConfig.NUMERO_SLOTS);
         return slot == 1 ? ARQUIVO :
             "marechal_trajeto_gravado_v2_slot_" + slot + ".bin";
     }
 
     static void salvar(Context contexto, Trajeto trajeto, int slot) throws IOException {
         validar(trajeto);
-        DataOutputStream saida = new DataOutputStream(
-            contexto.openFileOutput(nomeArquivo(slot), Context.MODE_PRIVATE));
+        File base = contexto.getFileStreamPath(nomeArquivo(slot));
+        File temporario = new File(base.getPath() + ".tmp");
+        File reserva = new File(base.getPath() + ".bak");
+        recuperar(base, reserva);
+        FileOutputStream fluxo = new FileOutputStream(temporario);
+        DataOutputStream saida = new DataOutputStream(fluxo);
         try {
             saida.writeInt(ASSINATURA);
             saida.writeDouble(trajeto.duracao);
@@ -99,15 +106,38 @@ final class MarechalGravacao {
                 saida.writeDouble(a.coletor);
                 saida.writeDouble(a.pux);
             }
+            saida.flush();
+            fluxo.getFD().sync();
         } finally {
             saida.close();
         }
+        try {
+            if (base.exists()) {
+                if (reserva.exists() && !reserva.delete())
+                    throw new IOException("Nao foi possivel limpar a reserva do slot.");
+                if (!base.renameTo(reserva))
+                    throw new IOException("Nao foi possivel reservar o slot anterior.");
+            }
+            if (!temporario.renameTo(base))
+                throw new IOException("Nao foi possivel concluir o slot.");
+            if (reserva.exists()) reserva.delete();
+        } finally {
+            recuperar(base, reserva);
+            if (temporario.exists()) temporario.delete();
+        }
+    }
+
+    private static void recuperar(File base, File reserva) throws IOException {
+        if (!base.exists() && reserva.exists() && !reserva.renameTo(base))
+            throw new IOException("Nao foi possivel recuperar o slot anterior.");
     }
 
     static Trajeto carregar(Context contexto, int slot) throws IOException {
         DataInputStream entrada;
         try {
-            entrada = new DataInputStream(contexto.openFileInput(nomeArquivo(slot)));
+            File base = contexto.getFileStreamPath(nomeArquivo(slot));
+            recuperar(base, new File(base.getPath() + ".bak"));
+            entrada = new DataInputStream(new FileInputStream(base));
         } catch (FileNotFoundException erro) {
             throw new IOException("Slot " + slot + " vazio. Grave com X.");
         }
@@ -135,7 +165,8 @@ final class MarechalGravacao {
 
     private static void validar(Trajeto trajeto) throws IOException {
         if (!Double.isFinite(trajeto.duracao) || trajeto.duracao <= 0 ||
-                trajeto.duracao > DURACAO_MAXIMA || trajeto.amostras.size() < 2 ||
+                trajeto.duracao > MarechalConfig.DURACAO_MAXIMA_GRAVACAO_S ||
+                trajeto.amostras.size() < 2 ||
                 trajeto.amostras.size() > MAX_AMOSTRAS)
             throw new IOException("Duracao ou amostras invalidas.");
         double anterior = -1;
@@ -144,7 +175,8 @@ final class MarechalGravacao {
                     a.tempo > trajeto.duracao + 0.001 ||
                     !potenciaValida(a.esquerda) || !potenciaValida(a.direita) ||
                     !potenciaValida(a.coletor) || !potenciaValida(a.pux) ||
-                    a.alvoLancador < 700 || a.alvoLancador > 2200)
+                    a.alvoLancador < MarechalConfig.LANCADOR_ALVO_MINIMO ||
+                    a.alvoLancador > MarechalConfig.LANCADOR_ALVO_MAXIMO)
                 throw new IOException("Amostra invalida.");
             anterior = a.tempo;
         }

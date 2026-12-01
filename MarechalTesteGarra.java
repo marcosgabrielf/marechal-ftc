@@ -13,14 +13,16 @@ public class MarechalTesteGarra extends LinearOpMode {
 
     @Override
     public void runOpMode() throws InterruptedException {
-        Servo garra = hardwareMap.tryGet(Servo.class, "garra");
+        Servo garra = hardwareMap.tryGet(Servo.class, MarechalConfig.GARRA);
         if (garra == null) {
+            telemetry.addData("Versao", MarechalConfig.VERSAO);
             telemetry.addLine("Garra nao encontrada como Servo de posicao.");
             telemetry.addLine("Configure SERVO 0 garra como Servo.");
             telemetry.update();
             return;
         }
 
+        telemetry.addData("Versao", MarechalConfig.VERSAO);
         telemetry.addLine("Teste isolado: somente a garra pode mover.");
         telemetry.addLine("Controle 2: A diminui, B aumenta 0.02 por toque.");
         telemetry.addLine("X volta ao centro (0.50).");
@@ -49,7 +51,8 @@ public class MarechalTesteGarra extends LinearOpMode {
             bAntes = gamepad2.b;
             xAntes = gamepad2.x;
 
-            telemetry.addData("POSICAO DA GARRA", "%.2f", posicao / 100.0);
+            telemetry.addData("POSICAO DA GARRA",
+                MarechalConfig.format("%.2f", posicao / 100.0));
             telemetry.addLine("A diminui | B aumenta | X centro");
             telemetry.update();
             idle();

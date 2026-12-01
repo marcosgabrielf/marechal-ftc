@@ -3,7 +3,6 @@ package org.firstinspires.ftc.teamcode;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
@@ -19,51 +18,61 @@ import java.util.List;
 /** Primeiro passo autonomo: gira ate a colmeia e para, sem deslocar ou disparar. */
 @Autonomous(name = "Marechal - Auto Mira (teste)", group = "Equipe")
 public class MarechalAutoMira extends LinearOpMode {
-    private static final double TOLERANCIA_GRAUS = 2.0;
-    private static final double GANHO_GIRO = 0.015;
-    private static final double GIRO_MINIMO = 0.18;
-    private static final double GIRO_MAXIMO = 0.25;
-    private static final double TEMPO_LIMITE_SEGUNDOS = 5.0;
-
+    private boolean cameraFalhou;
+    private String tagsVisiveis = "NENHUMA";
     @Override
     public void runOpMode() throws InterruptedException {
-        DcMotor esquerdo = hardwareMap.get(DcMotor.class, "esquerdo");
-        DcMotor direito = hardwareMap.get(DcMotor.class, "direito");
-        esquerdo.setDirection(DcMotorSimple.Direction.REVERSE);
-        direito.setDirection(DcMotorSimple.Direction.REVERSE);
-        esquerdo.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        direito.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        DcMotor esquerdo = hardwareMap.get(DcMotor.class, MarechalConfig.ESQUERDO);
+        DcMotor direito = hardwareMap.get(DcMotor.class, MarechalConfig.DIREITO);
+        esquerdo.setDirection(MarechalConfig.DIRECAO_ESQUERDO);
+        direito.setDirection(MarechalConfig.DIRECAO_DIREITO);
+        esquerdo.setZeroPowerBehavior(MarechalConfig.ZERO_TRACAO);
+        direito.setZeroPowerBehavior(MarechalConfig.ZERO_TRACAO);
         esquerdo.setPower(0);
         direito.setPower(0);
 
-        List<WebcamName> cameras = hardwareMap.getAll(WebcamName.class);
-        if (cameras.isEmpty()) {
-            telemetry.addLine("Webcam ausente da Robot Configuration.");
-            telemetry.update();
-            return;
+        AprilTagProcessor tags = null;
+        VisionPortal portal = null;
+        String avisoCamera = "WEBCAM AUSENTE: SEM MIRA";
+        try {
+            List<WebcamName> cameras = hardwareMap.getAll(WebcamName.class);
+            if (!cameras.isEmpty()) {
+                tags = new AprilTagProcessor.Builder()
+                    .setTagLibrary(AprilTagGameDatabase.getBioBuzzTagLibrary())
+                    .build();
+                tags.setDecimation(2);
+                portal = new VisionPortal.Builder()
+                    .setCamera(cameras.get(0))
+                    .addProcessor(tags)
+                    .build();
+                avisoCamera = "WEBCAM PRONTA";
+            }
+        } catch (RuntimeException erro) {
+            if (portal != null) {
+                try { portal.close(); } catch (RuntimeException ignorado) { }
+                portal = null;
+            }
+            tags = null;
+            avisoCamera = "FALHA NA WEBCAM: SEM MIRA";
         }
-
-        AprilTagProcessor tags = new AprilTagProcessor.Builder()
-            .setTagLibrary(AprilTagGameDatabase.getBioBuzzTagLibrary())
-            .build();
-        tags.setDecimation(2);
-        VisionPortal portal = new VisionPortal.Builder()
-            .setCamera(cameras.get(0))
-            .addProcessor(tags)
-            .build();
 
         try {
             String alianca = "BLUE";
             while (opModeInInit()) {
+                telemetry.addData("Versao", MarechalConfig.VERSAO);
                 if (gamepad1.x) alianca = "BLUE";
                 if (gamepad1.b) alianca = "RED";
                 AprilTagClusterDetection alvo = encontrarAlvo(tags, alianca);
                 telemetry.addLine("AUTO MIRA: X azul, B vermelho na INIT.");
                 telemetry.addLine("START gira no lugar; nao avanca nem dispara.");
+                telemetry.addData("Webcam", cameraFalhou ?
+                    "FALHA NA WEBCAM: SEM MIRA" : avisoCamera);
+                telemetry.addData("Tags vistas", tagsVisiveis);
                 telemetry.addData("Alianca", alianca);
                 telemetry.addData("Celula", alvo != null ? alvo.metadata.name : "NAO VISIVEL");
                 if (alvo != null)
-                    telemetry.addData("Desvio", "%.1f graus", alvo.ftcPose.bearing);
+                    telemetry.addData("Desvio", MarechalConfig.format("%.1f graus",
+                        (double) alvo.ftcPose.bearing));
                 telemetry.update();
                 idle();
             }
@@ -71,32 +80,37 @@ public class MarechalAutoMira extends LinearOpMode {
 
             ElapsedTime tempo = new ElapsedTime();
             boolean alinhado = false;
-            while (opModeIsActive() && !alinhado && tempo.seconds() < TEMPO_LIMITE_SEGUNDOS) {
+            while (opModeIsActive() && !alinhado && tempo.seconds() <
+                    MarechalConfig.MIRA_LIMITE_TESTE_S) {
                 AprilTagClusterDetection alvo = encontrarAlvo(tags, alianca);
                 double esquerda = 0;
                 double direita = 0;
                 String estado = "AGUARDANDO CELULA";
                 if (alvo != null) {
                     double erro = alvo.ftcPose.bearing;
-                    if (Math.abs(erro) <= TOLERANCIA_GRAUS) {
+                    if (Math.abs(erro) <= MarechalConfig.MIRA_TOLERANCIA_GRAUS) {
                         alinhado = true;
                         estado = "ALINHADO";
                     } else {
-                        double giro = Range.clip(Math.abs(erro) * GANHO_GIRO,
-                            GIRO_MINIMO, GIRO_MAXIMO);
+                        double giro = Range.clip(Math.abs(erro) * MarechalConfig.MIRA_GANHO,
+                            MarechalConfig.MIRA_GIRO_MINIMO,
+                            MarechalConfig.MIRA_GIRO_MAXIMO);
                         esquerda = erro > 0 ? -giro : giro;
                         direita = -esquerda;
                         estado = "GIRANDO";
                     }
                     telemetry.addData("Celula", alvo.metadata.name);
-                    telemetry.addData("Desvio", "%.1f graus", erro);
-                    telemetry.addData("Distancia", "%.1f pol", alvo.ftcPose.range);
+                    telemetry.addData("Desvio", MarechalConfig.format("%.1f graus", erro));
+                    telemetry.addData("Distancia", MarechalConfig.format("%.1f pol",
+                        (double) alvo.ftcPose.range));
                 }
                 esquerdo.setPower(esquerda);
                 direito.setPower(direita);
                 telemetry.addData("Auto Mira", estado);
-                telemetry.addData("Tempo", "%.1f / %.1f s",
-                    tempo.seconds(), TEMPO_LIMITE_SEGUNDOS);
+                if (cameraFalhou)
+                    telemetry.addData("Webcam", "FALHA NA WEBCAM: SEM MIRA");
+                telemetry.addData("Tempo", MarechalConfig.format("%.1f / %.1f s",
+                    tempo.seconds(), MarechalConfig.MIRA_LIMITE_TESTE_S));
                 telemetry.update();
                 idle();
             }
@@ -112,18 +126,27 @@ public class MarechalAutoMira extends LinearOpMode {
         } finally {
             esquerdo.setPower(0);
             direito.setPower(0);
-            portal.close();
+            if (portal != null) portal.close();
         }
     }
 
     private AprilTagClusterDetection encontrarAlvo(AprilTagProcessor tags, String alianca) {
+        if (tags == null) return null;
         AprilTagClusterDetection melhor = null;
-        for (AprilTagDetection deteccao : tags.getDetections()) {
+        List<AprilTagDetection> deteccoes;
+        try {
+            deteccoes = tags.getDetections();
+        } catch (RuntimeException erro) {
+            cameraFalhou = true;
+            tagsVisiveis = "FALHA NA LEITURA";
+            return null;
+        }
+        tagsVisiveis = MarechalTags.vistos(deteccoes);
+        if (deteccoes == null) return null;
+        for (AprilTagDetection deteccao : deteccoes) {
             if (!(deteccao instanceof AprilTagClusterDetection)) continue;
             AprilTagClusterDetection celula = (AprilTagClusterDetection) deteccao;
-            if (celula.metadata == null || celula.ftcPose == null) continue;
-            if (!celula.metadata.name.toUpperCase().startsWith(alianca.substring(0, 1))) continue;
-            if (Math.abs(celula.ftcPose.roll) >= 90.0) continue;
+            if (!MarechalTags.alvoValido(celula, alianca)) continue;
             if (melhor == null || Math.abs(celula.ftcPose.bearing) <
                     Math.abs(melhor.ftcPose.bearing)) melhor = celula;
         }
