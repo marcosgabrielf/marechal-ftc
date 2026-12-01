@@ -19,4 +19,4 @@ Foram salvas três medições de distância, com médias de **1881,8 ticks/m no 
 
 ## Estado atual e próximos testes
 
-O código v5-final foi compilado no Control Hub. As cinco variantes do autônomo por passos continuam vazias de propósito: falta medir os trajetos reais na arena. A orientação do IMU, o sentido de cada movimento e o acerto do lançamento precisam ser confirmados em ensaios curtos. O próximo passo é preencher uma variante, testar cada passo isoladamente, comparar o relatório com a fita e a orientação observada e só então executar a lista completa. A repetição de percurso gravado permanece disponível como plano B.
+O código v5-final foi compilado no Control Hub. As cinco variantes do autônomo por passos continuam vazias até a medição dos trajetos na arena. A orientação do IMU, o sentido de cada movimento e o acerto do lançamento precisam ser confirmados em ensaios curtos. No Auto Passos, o ensaio compara a distância e o giro de cada passo com o relatório antes de executar a lista. No Auto Repetir, o ensaio compara o percurso pilotado com a reprodução, incluindo o alinhamento no tiro parado e a retomada do rumo.

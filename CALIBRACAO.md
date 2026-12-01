@@ -20,4 +20,4 @@ Ainda sem valor de ticks/grau informado nesta conversa.
 
 ## Uso no codigo
 
-O modo `Marechal - Calibrar Ticks` salva a calibracao em `marechal_calibracao_tracao_v1.properties`, separado dos percursos. Outros OpModes ainda nao usam automaticamente esses valores. Para repetir uma medicao: A zera, X segurado move, D-pad ajusta a distancia real, Y registra; B segurado por 1 s salva a media.
+O modo `Marechal - Calibrar Ticks` salva a calibracao em `marechal_calibracao_tracao_v1.properties`, separado dos percursos. O Auto Passos usa esses valores para medir distancia e verificar o giro. O Auto Repetir usa os ticks por metro para verificar se o erro de roda excede a tolerancia em centimetros. Para repetir uma medicao: A zera, X segurado move, D-pad ajusta a distancia real, Y registra; B segurado por 1 s salva a media.

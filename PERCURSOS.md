@@ -14,13 +14,13 @@ As cinco variantes estao vazias. O autonomo mostra `PERCURSO AUSENTE/CORROMPIDO`
 
 ## Autonomo por passos
 
-Selecione `Marechal - Auto Passos`. Na INIT, D-pad esquerda/direita escolhe a variante, X escolhe a alianca azul e B a vermelha. A INIT mostra a soma conservadora dos tempos dos passos contra 30 s e destaca quando ultrapassa o limite. Ao apertar START, a lista valida e executada uma vez. O executor para se uma roda travar, se o desvio entre as rodas ou o erro de angulo persistir acima dos limites do Config por 0,5 s, ou ao atingir os limites de tempo. A webcam so tenta alinhar durante o passo ATIRAR, usando imagens novas. Aos 30 s, todos os mecanismos param. O antigo `Marechal - Auto Repetir` continua disponivel como plano B.
+Selecione `Marechal - Auto Passos`. Na INIT, D-pad esquerda/direita escolhe a variante, X escolhe a alianca azul e B a vermelha. A INIT mostra a soma conservadora dos tempos dos passos contra 30 s e destaca quando ultrapassa o limite. Ao apertar START, a lista valida e executada uma vez. O executor para se uma roda travar, se o desvio entre as rodas ou o erro de angulo persistir acima dos limites do Config por 0,5 s, ou ao atingir os limites de tempo. A webcam so tenta alinhar durante o passo ATIRAR, usando imagens novas. Aos 30 s, todos os mecanismos param.
 
 ## Teste na Driver Station
 
 Selecione `Marechal - Testar Percurso`. Na INIT, D-pad esquerda/direita escolhe a variante; cima/baixo escolhe o passo; X seleciona azul e B vermelho para a tag. Aperte START. Segure RT do controle 1 para executar toda a variante ou segure X para executar somente o passo selecionado. Soltar o botao interrompe imediatamente. Depois de soltar, use joystick esquerdo (frente/re) e direito (curva) para reposicionar. E necessario soltar e apertar novamente para iniciar outro teste.
 
-Sem calibracao salva de ticks por metro, ANDAR fica bloqueado. Sem IMU, GIRAR fica bloqueado. A webcam e opcional: ATIRAR continua sem mira quando ela ou a tag faltar. Confira antes o sentido positivo do IMU no modo `Marechal - Teste IMU` (+ ao girar para esquerda). O executor usa o sentido de avanco definido na calibracao de ticks; teste primeiro um ANDAR curto em area livre.
+Sem calibracao salva de ticks por metro, ANDAR fica bloqueado. Sem IMU, GIRAR fica bloqueado. A webcam e opcional: ATIRAR continua sem mira quando ela ou a tag faltar. Na pagina GIRO de `Marechal - Calibrar Ticks`, confira se o angulo do IMU aumenta ao girar para a esquerda. O executor usa o sentido de avanco definido na calibracao de ticks; teste primeiro um ANDAR curto em area livre.
 
 Cada execucao cria um arquivo `passos_vN_lista_<tempo>.txt` ou `passos_vN_teste_<tempo>.txt` em `/sdcard/FIRST/Marechal/relatorios/`. A telemetria alterna as paginas do ultimo relatorio. Para copiar os arquivos por Wi-Fi, use o comando ADB `pull` descrito em [RELATORIOS_GRAVACAO.md](RELATORIOS_GRAVACAO.md).
 

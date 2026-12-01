@@ -9,7 +9,7 @@ import java.util.Locale;
 final class MarechalConfig {
     private MarechalConfig() { }
 
-    static final String VERSAO = "v5-final";
+    static final String VERSAO = "v5";
 
     static final String DIREITO = "direito";
     static final String ESQUERDO = "esquerdo";
@@ -44,7 +44,7 @@ final class MarechalConfig {
     static final double TRACAO_CORRECAO_MAXIMA = 0.18;
     static final int TRACAO_FOLGA_TICKS = 15;
 
-    // Teste isolado de calibracao. Valores salvos nunca alteram outros OpModes.
+    // Controles e padroes do modo de calibracao de tracao.
     static final double CALIBRAR_POTENCIA_RETO = 0.22;
     static final double CALIBRAR_POTENCIA_GIRO = 0.16;
     static final double CALIBRAR_SENTIDO_TRACAO = -1.0;
@@ -91,7 +91,6 @@ final class MarechalConfig {
     static final long MIRA_IMAGEM_MAXIMA_NS = 400_000_000L;
     static final long MIRA_PULSO_IMAGEM_NS = 50_000_000L;
     static final double MIRA_LIMITE_REPETIR_S = 3.0;
-    static final double MIRA_LIMITE_TESTE_S = 5.0;
     // Medidas aproximadas: lente em relacao ao centro de saida da bola.
     static final double MIRA_CAMERA_ATRAS_SAIDA_CM = 29.5;
     static final double MIRA_CAMERA_DIREITA_SAIDA_CM = 11.0;
@@ -107,10 +106,21 @@ final class MarechalConfig {
     static final double COLETOR_POTENCIA = 1.00;
     static final double PUX_POTENCIA = 1.00;
     static final double GARRA_RETORNO = 0.50;
-    static final double GARRA_BATIDA = 0.54;
+    static final double GARRA_BATIDA = 1.00;
     static final double DURACAO_MAXIMA_GRAVACAO_S = 25.0;
     static final int NUMERO_SLOTS = 10;
     static final long INTERVALO_AMOSTRA_NS = 50_000_000L;
+    // Repeticao: ganhos e limites iniciais para validar no piso com um slot curto.
+    static final double REPETIR_GANHO_IMU = 0.009;
+    static final double REPETIR_CORRECAO_IMU_MAX = 0.10;
+    static final double REPETIR_ERRO_ANGULO_GRAUS = 20.0;
+    static final double REPETIR_ERRO_RODA_CM = 15.0;
+    static final int REPETIR_ERRO_RODA_TICKS = 200;
+    static final double REPETIR_POTENCIA_PARADA = 0.08;
+    static final double REPETIR_POTENCIA_STALL = 0.16;
+    static final double REPETIR_LIMITE_ESPERA_TIRO_S = 3.0;
+    static final double REPETIR_LIMITE_RETORNO_MIRA_S = 2.0;
+    static final int REPETIR_TOLERANCIA_RETORNO_TICKS = 4;
     static final double RELATORIO_TRECHO_MINIMO_S = 0.15;
     static final double RELATORIO_ANGULO_PROXIMO_GRAUS = 5.0;
     // Executor de passos: potencias e limites conservadores para os primeiros testes.

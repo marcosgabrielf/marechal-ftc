@@ -1,13 +1,10 @@
 package org.firstinspires.ftc.teamcode;
 
-import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.CRServo;
-import com.qualcomm.robotcore.hardware.IMU;
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -34,13 +31,7 @@ public class MarechalGravarPercurso extends LinearOpMode {
             hardwareMap.get(DcMotorEx.class, MarechalConfig.LANCADOR));
         coletor.setPower(0);
         pux.setPower(0);
-        IMU imu = null;
-        try {
-            imu = hardwareMap.tryGet(IMU.class, MarechalConfig.IMU);
-            if (imu != null && !imu.initialize(new IMU.Parameters(
-                    new RevHubOrientationOnRobot(MarechalConfig.IMU_LOGO_FACING,
-                        MarechalConfig.IMU_USB_FACING)))) imu = null;
-        } catch (RuntimeException erro) { imu = null; }
+        MarechalImu imu = new MarechalImu(hardwareMap);
 
         MarechalComandos comandos = new MarechalComandos();
         MarechalVibracao vibracao = new MarechalVibracao();
@@ -65,6 +56,7 @@ public class MarechalGravarPercurso extends LinearOpMode {
             telemetry.addLine("Y por 0,4 s inverte a frente a qualquer momento.");
             telemetry.addLine("G2 A/B garra e RB desatolar: DESATIVADOS aqui.");
             telemetry.addData("Frente", tracao.frenteInvertida() ? "OPOSTA" : "PADRAO");
+            telemetry.addData("IMU", imu.disponivel() ? "PRONTO" : "INDISPONIVEL");
             telemetry.update();
             idle();
         }
@@ -100,13 +92,11 @@ public class MarechalGravarPercurso extends LinearOpMode {
                         ultimaAmostraNs = agora;
                         inicioEsquerdo = esquerdo.getCurrentPosition();
                         inicioDireito = direito.getCurrentPosition();
+                        double yaw = imu.iniciar();
                         amostras.add(new MarechalGravacao.Amostra(0, 0, 0,
-                            0, 0, false, lancador.alvo(), 0, 0));
-                        try {
-                            if (imu != null) imu.resetYaw();
-                            adicionarRelatorio(relatorio, imu, 0, comandos,
-                                0, 0, 0, 0, lancador, 0, 0);
-                        } catch (RuntimeException erro) { relatorio.clear(); }
+                            0, 0, false, lancador.alvo(), 0, 0, yaw));
+                        adicionarRelatorio(relatorio, yaw, 0, comandos,
+                            0, 0, 0, 0, lancador, 0, 0);
                         gravando = true;
                         estado = "GRAVANDO: DIRIJA O PERCURSO";
                     } else {
@@ -154,15 +144,14 @@ public class MarechalGravarPercurso extends LinearOpMode {
                         if (agora - ultimaAmostraNs >= MarechalConfig.INTERVALO_AMOSTRA_NS) {
                             int ticksE = esquerdo.getCurrentPosition() - inicioEsquerdo;
                             int ticksD = direito.getCurrentPosition() - inicioDireito;
+                            double yaw = imu.ler();
                             amostras.add(new MarechalGravacao.Amostra(decorrido,
                                 tracao.esquerda(), tracao.direita(),
                                 ticksE, ticksD,
-                                atirar, lancador.alvo(), coletorPedido, puxPedido));
-                            try {
-                                adicionarRelatorio(relatorio, imu, decorrido, comandos,
-                                    tracao.esquerda(), tracao.direita(), ticksE, ticksD,
-                                    lancador, pux.getPower(), coletor.getPower());
-                            } catch (RuntimeException erro) { relatorio.clear(); }
+                                atirar, lancador.alvo(), coletorPedido, puxPedido, yaw));
+                            adicionarRelatorio(relatorio, yaw, decorrido, comandos,
+                                tracao.esquerda(), tracao.direita(), ticksE, ticksD,
+                                lancador, pux.getPower(), coletor.getPower());
                             ultimaAmostraNs = agora;
                         }
                     }
@@ -195,6 +184,9 @@ public class MarechalGravarPercurso extends LinearOpMode {
                         Math.min((agora - inicioNs) / 1.0e9,
                             MarechalConfig.DURACAO_MAXIMA_GRAVACAO_S),
                         MarechalConfig.DURACAO_MAXIMA_GRAVACAO_S));
+                    double yaw = amostras.get(amostras.size() - 1).yaw;
+                    telemetry.addData("Rumo gravado", Double.isFinite(yaw) ?
+                        MarechalConfig.format("%+.1f graus", yaw) : "SEM IMU");
                 }
                 if (!resumo.isEmpty()) {
                     telemetry.addLine(">>> RESUMO DOS TRECHOS <<<");
@@ -220,19 +212,19 @@ public class MarechalGravarPercurso extends LinearOpMode {
 
     private String salvar(List<MarechalGravacao.Amostra> amostras,
                           List<MarechalRelatorio.Amostra> relatorio,
-                          List<String> resumo, IMU imu,
+                          List<String> resumo, MarechalImu imu,
                           long inicioNs, long fimNs, int ticksEsquerdo,
                           int ticksDireito, int alvoLancador, int slot) {
         double duracao = Math.min(MarechalConfig.DURACAO_MAXIMA_GRAVACAO_S,
             (fimNs - inicioNs) / 1.0e9);
+        double yaw = imu.ler();
         amostras.add(new MarechalGravacao.Amostra(duracao, 0, 0,
-            ticksEsquerdo, ticksDireito, false, alvoLancador, 0, 0));
+            ticksEsquerdo, ticksDireito, false, alvoLancador, 0, 0, yaw));
         try {
             MarechalGravacao.Trajeto trajeto = new MarechalGravacao.Trajeto(amostras, duracao);
             MarechalGravacao.salvar(hardwareMap.appContext, trajeto, slot);
             String estado = MarechalConfig.format("SLOT %d SALVO: %.1f s.", slot, duracao);
             try {
-                double yaw = lerYaw(imu, relatorio);
                 relatorio.add(new MarechalRelatorio.Amostra(duracao, 0, 0, 0, 0,
                     ticksEsquerdo, ticksDireito, yaw, alvoLancador, 0,
                     false, false, 0, 0, false));
@@ -256,29 +248,14 @@ public class MarechalGravarPercurso extends LinearOpMode {
     }
 
     private static void adicionarRelatorio(List<MarechalRelatorio.Amostra> amostras,
-                                           IMU imu, double tempo, MarechalComandos comandos,
+                                           double yaw, double tempo, MarechalComandos comandos,
                                            double potenciaE, double potenciaD,
                                            int ticksE, int ticksD, MarechalLancador lancador,
                                            double pux, double coletor) {
         amostras.add(new MarechalRelatorio.Amostra(tempo, comandos.andar,
             comandos.girar, potenciaE, potenciaD, ticksE, ticksD,
-            lerYaw(imu, amostras), lancador.alvo(), lancador.velocidade(),
+            yaw, lancador.alvo(), lancador.velocidade(),
             comandos.atirar, comandos.coletar, pux, coletor, lancador.pronto()));
     }
 
-    private static double lerYaw(IMU imu, List<MarechalRelatorio.Amostra> amostras) {
-        if (imu == null) return Double.NaN;
-        try {
-            double bruto = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES) *
-                MarechalConfig.IMU_SINAL_YAW;
-            if (!Double.isFinite(bruto)) return Double.NaN;
-            if (amostras.isEmpty()) return bruto;
-            double anterior = amostras.get(amostras.size() - 1).yaw;
-            if (!Double.isFinite(anterior)) return bruto;
-            double delta = bruto - anterior;
-            while (delta > 180) delta -= 360;
-            while (delta < -180) delta += 360;
-            return anterior + delta;
-        } catch (RuntimeException erro) { return Double.NaN; }
-    }
 }

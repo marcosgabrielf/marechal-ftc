@@ -29,7 +29,7 @@ Todas as telas INIT mostram a constante `VERSAO` de `MarechalConfig.java`. A ver
 | LB segurado | Reverte coletor e `pux` | Mesmo comando, durante a gravacao |
 | RB segurado | Reverte o lancador com potencia limitada para desatolar; tem prioridade sobre RT e bloqueia o `pux` | **Desativado** |
 | A | Retorna a garra para 0,50 | **Desativado** |
-| B | Leva a garra a posicao de batida 0,54 | **Desativado** |
+| B | Leva a garra a posicao de batida 1,00 | **Desativado** |
 | X | Aplica ao alvo do lancador a velocidade recomendada pela webcam, se houver calibracao valida | Sem funcao |
 | Y | Sem funcao | Sem funcao |
 
@@ -46,6 +46,8 @@ O modo Gravar guarda as potencias das rodas, os encoders e os pedidos do lancado
 ## Auto Repetir: checagem na INIT
 
 No controle 1, X escolhe azul, B escolhe vermelho e D-pad esquerda/direita seleciona o slot. A tela mostra a alianca, a webcam, os nomes dos grupos AprilTag vistos, a tensao da bateria e os avisos. Sem escolha de alianca, o percurso ainda roda, mas a mira automatica fica desativada. A webcam ausente ou com falha tambem nao bloqueia o percurso.
+
+Posicione o robo no mesmo ponto e orientacao da gravacao. A tela indica a referencia dos encoders e do IMU. A webcam alinha nos tiros gravados com a tracao parada. O replay preserva o movimento registrado nos demais tiros. O prazo de 30 s comeca no START e inclui as pausas.
 
 ## Calibrar Ticks
 
@@ -65,8 +67,8 @@ Resultados anotados a partir dos testes: [CALIBRACAO.md](CALIBRACAO.md).
 | X segurado depois de START | Executa somente o passo escolhido; soltar interrompe | Sem funcao |
 | Analogico esquerdo / direito fora dos testes | Reposiciona o robo: frente/re / curva | Sem funcao |
 
-O modo `Marechal - Auto Passos` mostra `PERCURSO AUSENTE/CORROMPIDO` na INIT e fica parado se a variante estiver vazia ou invalida. A estimativa conservadora de tempo aparece contra 30 s; o aviso fica em destaque se ultrapassar o limite. A lista fica em [MarechalPercursos.java](MarechalPercursos.java), atualmente com as cinco variantes vazias. O antigo `Marechal - Auto Repetir` continua como plano B.
+O modo `Marechal - Auto Passos` mostra `PERCURSO AUSENTE/CORROMPIDO` na INIT e fica parado se a variante estiver vazia ou invalida. A estimativa conservadora de tempo aparece contra 30 s; o aviso fica em destaque se ultrapassar o limite. A lista fica em [MarechalPercursos.java](MarechalPercursos.java), atualmente com as cinco variantes vazias.
 
 ## Modos isolados
 
-No `Marechal - Teste IMU`, o controle 1 usa X para zerar o angulo; girar o robo a esquerda deve mostrar positivo. No `Marechal - Teste Garra`, o controle 2 usa A/B para diminuir/aumentar a posicao em 0,02 e X para voltar a 0,50. `Marechal - Auto Base` permanece parado; `Marechal - Auto Mira (teste)` gira para a tag selecionada apos START, sem andar ou disparar.
+`Marechal - Auto Base` permanece parado.

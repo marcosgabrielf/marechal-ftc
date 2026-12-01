@@ -11,21 +11,22 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Formato v2: tempo, rodas, encoders e mecanismos. */
+/** Formato v3 acrescenta o angulo do IMU. O leitor aceita gravacoes v2. */
 final class MarechalGravacao {
-    // O slot 1 usa o nome antigo para preservar o percurso ja gravado.
+    // Os nomes dos slots permanecem iguais. A assinatura identifica o formato.
     private static final String ARQUIVO = "marechal_trajeto_gravado_v2.bin";
-    private static final int ASSINATURA = 0x4D475232;
+    private static final int ASSINATURA_V2 = 0x4D475232;
+    private static final int ASSINATURA_V3 = 0x4D475233;
     private static final int MAX_AMOSTRAS = 650;
 
     static final class Amostra {
-        final double tempo, esquerda, direita, coletor, pux;
+        final double tempo, esquerda, direita, coletor, pux, yaw;
         final int ticksEsquerdo, ticksDireito, alvoLancador;
         final boolean lancadorAtivo;
 
         Amostra(double tempo, double esquerda, double direita,
                 int ticksEsquerdo, int ticksDireito, boolean lancadorAtivo,
-                int alvoLancador, double coletor, double pux) {
+                int alvoLancador, double coletor, double pux, double yaw) {
             this.tempo = tempo;
             this.esquerda = esquerda;
             this.direita = direita;
@@ -35,7 +36,10 @@ final class MarechalGravacao {
             this.alvoLancador = alvoLancador;
             this.coletor = coletor;
             this.pux = pux;
+            this.yaw = yaw;
         }
+
+        boolean pedeTiro() { return pux > 0 && lancadorAtivo; }
     }
 
     static final class Trajeto {
@@ -52,6 +56,10 @@ final class MarechalGravacao {
 
         boolean temEncoders() {
             return polaridadeEsquerda != 0 && polaridadeDireita != 0;
+        }
+
+        boolean temAngulo() {
+            return Double.isFinite(amostras.get(0).yaw);
         }
     }
 
@@ -92,7 +100,7 @@ final class MarechalGravacao {
         FileOutputStream fluxo = new FileOutputStream(temporario);
         DataOutputStream saida = new DataOutputStream(fluxo);
         try {
-            saida.writeInt(ASSINATURA);
+            saida.writeInt(ASSINATURA_V3);
             saida.writeDouble(trajeto.duracao);
             saida.writeInt(trajeto.amostras.size());
             for (Amostra a : trajeto.amostras) {
@@ -105,6 +113,7 @@ final class MarechalGravacao {
                 saida.writeInt(a.alvoLancador);
                 saida.writeDouble(a.coletor);
                 saida.writeDouble(a.pux);
+                saida.writeDouble(a.yaw);
             }
             saida.flush();
             fluxo.getFD().sync();
@@ -142,7 +151,8 @@ final class MarechalGravacao {
             throw new IOException("Slot " + slot + " vazio. Grave com X.");
         }
         try {
-            if (entrada.readInt() != ASSINATURA)
+            int assinatura = entrada.readInt();
+            if (assinatura != ASSINATURA_V2 && assinatura != ASSINATURA_V3)
                 throw new IOException("Formato de gravacao invalido.");
             double duracao = entrada.readDouble();
             int quantidade = entrada.readInt();
@@ -153,7 +163,8 @@ final class MarechalGravacao {
                 amostras.add(new Amostra(entrada.readDouble(), entrada.readDouble(),
                     entrada.readDouble(), entrada.readInt(), entrada.readInt(),
                     entrada.readBoolean(), entrada.readInt(), entrada.readDouble(),
-                    entrada.readDouble()));
+                    entrada.readDouble(), assinatura == ASSINATURA_V3 ?
+                        entrada.readDouble() : Double.NaN));
             }
             Trajeto trajeto = new Trajeto(amostras, duracao);
             validar(trajeto);
@@ -175,6 +186,7 @@ final class MarechalGravacao {
                     a.tempo > trajeto.duracao + 0.001 ||
                     !potenciaValida(a.esquerda) || !potenciaValida(a.direita) ||
                     !potenciaValida(a.coletor) || !potenciaValida(a.pux) ||
+                    Double.isInfinite(a.yaw) ||
                     a.alvoLancador < MarechalConfig.LANCADOR_ALVO_MINIMO ||
                     a.alvoLancador > MarechalConfig.LANCADOR_ALVO_MAXIMO)
                 throw new IOException("Amostra invalida.");
