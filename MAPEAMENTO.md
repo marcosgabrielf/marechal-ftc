@@ -2,7 +2,7 @@
 
 **Modos:** `Marechal - TeleOp` e `Marechal - Gravar Percurso`. O controle 1 dirige; o controle 2 opera os mecanismos. No modo Gravar, selecione o slot na tela INIT, aperte START e use X para iniciar e salvar.
 
-Todas as telas INIT mostram a constante `VERSAO` de `MarechalConfig.java`. A versao desta copia e `v5-final`.
+Todas as telas INIT mostram `Versao: v6`, definida em `MarechalConfig.java`.
 
 ## Controle 1 — tracao e gravacao
 
@@ -41,7 +41,7 @@ A tabela de distancia para ticks/s fica em `MarechalConfig.java`. Somente 61 pol
 
 `MIRA_ATIVA` fica desligada por padrao. Com ela desligada, RB do controle 1 nao altera a tracao e a tela avisa. Com ela ligada, a mira gira somente enquanto RB estiver pressionado, usando o desvio corrigido e apenas uma vez por imagem nova. Soltar RB devolve a direcao manual.
 
-O modo Gravar guarda as potencias das rodas, os encoders e os pedidos do lancador, coletor e `pux`. O formato dos arquivos de gravacao permanece o mesmo.
+O modo Gravar guarda as potencias das rodas, os encoders, o angulo do IMU quando disponivel e os pedidos do lancador, coletor e `pux`. O Auto Repetir tambem le os slots do formato anterior.
 
 ## Auto Repetir: checagem na INIT
 
@@ -69,6 +69,3 @@ Resultados anotados a partir dos testes: [CALIBRACAO.md](CALIBRACAO.md).
 
 O modo `Marechal - Auto Passos` mostra `PERCURSO AUSENTE/CORROMPIDO` na INIT e fica parado se a variante estiver vazia ou invalida. A estimativa conservadora de tempo aparece contra 30 s; o aviso fica em destaque se ultrapassar o limite. A lista fica em [MarechalPercursos.java](MarechalPercursos.java), atualmente com as cinco variantes vazias.
 
-## Modos isolados
-
-`Marechal - Auto Base` permanece parado.

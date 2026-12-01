@@ -9,7 +9,7 @@ import java.util.Locale;
 final class MarechalConfig {
     private MarechalConfig() { }
 
-    static final String VERSAO = "v5";
+    static final String VERSAO = "v6";
 
     static final String DIREITO = "direito";
     static final String ESQUERDO = "esquerdo";

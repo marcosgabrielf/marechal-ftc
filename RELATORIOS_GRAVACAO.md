@@ -1,6 +1,6 @@
 # Relatorios da gravacao e da repeticao
 
-O percurso de repeticao fica no arquivo binario do slot. Novas gravacoes salvam o angulo do IMU junto com os ticks, e o leitor aceita o formato anterior. Ao terminar uma gravacao com X ou ao atingir 25 s, o robo tambem tenta salvar dois textos do mesmo slot em `/sdcard/FIRST/Marechal/relatorios/`:
+O percurso de repeticao fica no arquivo binario do slot. Na v6, novas gravacoes salvam o angulo do IMU junto com os ticks, e o leitor aceita o formato anterior. Ao terminar uma gravacao com X ou ao atingir 25 s, o robo tambem tenta salvar dois textos do mesmo slot em `/sdcard/FIRST/Marechal/relatorios/`:
 
 - `slot_01_amostras.csv`: aproximadamente uma linha a cada 50 ms (20 Hz), mais a primeira e a ultima amostra.
 - `slot_01_trechos.txt`: resumo por intervalos RETA, GIRO, CURVA, PARADO ou TIRO. O numero `01` muda conforme o slot.

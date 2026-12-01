@@ -1,6 +1,6 @@
-# Robô FTC Marechal — v5-final
+# Robô FTC Marechal — v6
 
-Código Java para o Control Hub REV, com direção teleoperada, lançador controlado por encoder, leitura de AprilTags, gravação de percurso, calibração de tração e execução autônoma por passos. A versão aparece na tela INIT de todos os modos.
+Código Java para o Control Hub REV, com direção teleoperada, lançador controlado por encoder, mira por AprilTag e calibração de tração. A equipe tem dois modos autônomos: **Auto Passos**, com uma lista editável, e **Auto Repetir**, com um percurso gravado ao pilotar. A versão aparece na tela INIT de todos os modos.
 
 ## Arquivos principais
 
@@ -16,13 +16,12 @@ Código Java para o Control Hub REV, com direção teleoperada, lançador contro
 | `MarechalPercursos.java`, `MarechalExecutorPassos.java`, `MarechalAutoPassos.java` | Variantes editáveis, executor seguro e autônomo por passos. |
 | `MarechalTestarPercurso.java` | Teste de lista ou passo isolado, com parada ao soltar o botão. |
 | `MarechalCalibrarTicks.java`, `MarechalCalibracao.java` | Medição e armazenamento da calibração de tração e conferência do IMU. |
-| `MarechalAutoBase.java` | Modo seguro de espera. |
 
-Guias: [MAPEAMENTO.md](MAPEAMENTO.md) traz todos os botões; [CALIBRACAO.md](CALIBRACAO.md) registra medições; [PERCURSOS.md](PERCURSOS.md) explica os passos; [RELATORIOS_GRAVACAO.md](RELATORIOS_GRAVACAO.md) explica os arquivos de texto. A pasta `v5-final` guarda uma cópia dos fontes e guias.
+Consulte o [mapeamento dos controles](MAPEAMENTO.md), as [medições de calibração](CALIBRACAO.md), o [guia dos percursos por passos](PERCURSOS.md) e o [guia dos relatórios](RELATORIOS_GRAVACAO.md).
 
 ## Antes de dirigir
 
-Na Driver Station, selecione `Marechal - TeleOp`, aperte INIT, confira `Versao: v5-final`, escolha a aliança com X (azul) ou B (vermelho) do controle 1 e observe câmera e bateria. Depois de START, o analógico esquerdo acelera/dá ré e o direito vira. Y segurado por 0,4 s inverte a frente. LB ativa direção precisa. D-pad cima/baixo ajusta o limite de tração em 5%. `MIRA_ATIVA` está desligada por padrão; RB do controle 1 só gira para a tag quando essa opção for ligada no Config. O D-pad esquerdo/direito ajusta a mira em ±1°.
+Na Driver Station, selecione `Marechal - TeleOp`, aperte INIT, confira `Versao: v6`, escolha a aliança com X (azul) ou B (vermelho) do controle 1 e observe câmera e bateria. Depois de START, o analógico esquerdo acelera/dá ré e o direito vira. Y segurado por 0,4 s inverte a frente. LB ativa direção precisa. D-pad cima/baixo ajusta o limite de tração em 5%. `MIRA_ATIVA` está desligada por padrão. RB do controle 1 só gira para a tag quando essa opção for ligada no Config. O D-pad esquerdo/direito ajusta a mira em ±1°.
 
 No controle 2, RT acelera o lançador; D-pad cima/baixo muda o alvo em ±50 ticks/s; LT liga o coletor e alimenta pelo servo `pux` somente quando o lançador está pronto; LB reverte coletor e `pux`; RB reverte o lançador para desatolar. A/B comandam as posições `GARRA_RETORNO` e `GARRA_BATIDA` do Config, atualmente 0,50 e 1,00. X aplica uma recomendação da webcam quando houver uma válida. O alvo inicial é 1250 ticks/s. Bateria baixa aparece na telemetria e tenta vibrar o controle 1; o fim da partida tenta vibrar os dois controles. A falta de vibração não altera os comandos.
 
@@ -54,20 +53,24 @@ No `Marechal - Auto Passos`, escolha variante com D-pad esquerda/direita e alian
 
 ## Limitações conhecidas
 
+O código da v6 compilou em Java 8 com interfaces simuladas do SDK FTC. Os testes simulados cobriram a leitura de slots antigos e novos, a correção de rumo, a mira, a alimentação e os cortes por falha ou tempo. A compilação no Control Hub e os ensaios no robô ainda estão pendentes para a v6.
+
 As cinco variantes de passos ainda não foram medidas no campo nem testadas em movimento. A orientação física do Control Hub continua uma hipótese no Config. A conversão ticks/s→RPM precisa da contagem de ticks por volta e da relação mecânica. A tabela de tiro tem só um ponto calibrado; fora dele, não há extrapolação. A webcam pode faltar, perder a tag ou não suportar imagens recentes; a tração manual e os passos sem mira continuam. A rotação de 180° entre alianças está indicada pelas figuras do manual, mas as coordenadas do CAD Parasolid local não foram validadas num visualizador. Encoders não medem deslizamento da roda no piso. A vibração depende do controle e da Driver Station.
 
 ## Changelog
 
+- **v6** — Auto Repetir com correção de rumo pelo IMU, leitura de slots antigos, mira por AprilTag nos tiros parados, retomada de rumo, proteção de tração, prazo de 30 s e relatório por execução. A alimentação espera pelo lançador por um tempo limitado. Os modos isolados Auto Mira, Teste Garra e Teste IMU foram removidos.
 - **v5-final — 30/11/2026:** autônomo por passos, validação na INIT, corte por erro persistente e limite de 30 s; relatórios por execução; versão na INIT; bateria no TeleOp e vibrações protegidas; guias consolidados.
 - **Etapas anteriores:** TeleOp de dois controles, lançador com alvo ajustável e trava do alimentador, mira por AprilTag, gravação/repetição de slots, calibração de ticks e relatórios CSV/trechos.
 
 ## Checklist de testes antes da partida
 
-- [ ] Driver Station mostra `v5-final` e a configuração de hardware correta.
+- [ ] Compile a v6 no Control Hub. Confira `Versao: v6` na Driver Station e a configuração de hardware.
 - [ ] Bateria carregada; tensão visível no TeleOp; controles conectados.
 - [ ] Em Calibrar Ticks, o giro à esquerda aumenta o ângulo do IMU e as medidas estão salvas.
 - [ ] Teste curta distância e um giro isolado em área livre; confira sentidos e parada ao soltar X/RT.
 - [ ] Lançador atinge alvo, alimentador só atua quando pronto, garra e coletor funcionam.
 - [ ] Se usar câmera, escolha aliança e confirme tag nova e desvio coerente.
 - [ ] Preencha, compile e teste a variante; confira estimativa abaixo de 30 s e relatório da execução.
-- [ ] Grave e repita uma reta, uma curva e um tiro parado seguido de deslocamento. Confira o relatório e verifique se STOP corta os motores.
+- [ ] Grave e repita uma reta, uma curva e um tiro parado seguido de deslocamento. Faça uma tentativa com a tag visível e outra sem tag. Compare ponto final, rumo e acertos com os relatórios. Confira se STOP corta os motores.
+- [ ] Registre o modo, o slot ou a variante, o que era esperado, o resultado observado e a sugestão da equipe. Guarde os relatórios com as anotações.

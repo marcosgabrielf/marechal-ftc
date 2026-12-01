@@ -1,7 +1,7 @@
 # Robô FTC Marechal: programação, testes e autonomia
 
 **Projeto:** robô da equipe Marechal para o desafio FTC BIOBUZZ  
-**Versão documentada:** v5-final, 30/11/2026
+**Versão documentada:** v6, 30/11/2026
 
 ## Objetivo
 
@@ -11,7 +11,9 @@ Programar um robô capaz de ser dirigido por dois controles, coletar e lançar b
 
 No TeleOp, um analógico acelera ou dá ré e o outro faz curvas. Há inversão da frente para facilitar a condução quando o robô está voltado para o mecanismo oposto. O segundo controle opera coletor, garra, lançador e alimentação. A velocidade do lançador é ajustada em ticks/s, e o servo que empurra a bola só recebe comando de alimentação depois que o lançador informa estar pronto. A tela mostra velocidade alvo e medida, bateria, câmera, tags e estado dos mecanismos.
 
-A webcam reconhece os grupos AprilTag da aliança escolhida. O cálculo da mira considera a posição aproximada da lente em relação à saída da bola. O TeleOp pode mostrar a correção sem mover o robô; a mira ativa depende de uma opção no Config. Para o autônomo, criamos dois caminhos: gravar e repetir uma condução real, ou escrever uma lista simples de passos ANDAR, GIRAR, ATIRAR e ESPERAR. O executor mede encoders e IMU, aplica rampas, respeita tempos limite e interrompe o movimento se detectar roda parada ou erro persistente. Cada execução gera um relatório com planejado, medido, erro e motivo de parada.
+A webcam reconhece os grupos AprilTag da aliança escolhida. O cálculo da mira considera a posição aproximada da lente em relação à saída da bola. O TeleOp pode mostrar a correção sem mover o robô. A mira ativa depende de uma opção no Config.
+
+O Auto Passos executa uma lista de comandos `ANDAR`, `GIRAR`, `ATIRAR` e `ESPERAR`, medindo deslocamento e giro com encoders e IMU. O Auto Repetir reproduz uma condução gravada e usa os ticks e o rumo do IMU para acompanhar a trajetória. Nos tiros gravados com a tração parada, tenta alinhar pela AprilTag e retoma o rumo antes de continuar. Os dois modos registram o resultado em relatórios de execução.
 
 ## Medições e decisões
 
@@ -19,4 +21,4 @@ Foram salvas três medições de distância, com médias de **1881,8 ticks/m no 
 
 ## Estado atual e próximos testes
 
-O código v5-final foi compilado no Control Hub. As cinco variantes do autônomo por passos continuam vazias até a medição dos trajetos na arena. A orientação do IMU, o sentido de cada movimento e o acerto do lançamento precisam ser confirmados em ensaios curtos. No Auto Passos, o ensaio compara a distância e o giro de cada passo com o relatório antes de executar a lista. No Auto Repetir, o ensaio compara o percurso pilotado com a reprodução, incluindo o alinhamento no tiro parado e a retomada do rumo.
+A v6 passou por compilação em Java 8 com interfaces simuladas do SDK FTC. A compilação no Control Hub e a validação física ainda estão pendentes. As cinco variantes do Auto Passos continuam vazias até a medição dos trajetos na arena. Nos ensaios, a equipe vai conferir a orientação do IMU, o sentido dos movimentos e o acerto do lançamento. No Auto Passos, o ensaio compara a distância e o giro de cada passo com o relatório antes de executar a lista. No Auto Repetir, compara o percurso pilotado com a reprodução, incluindo o alinhamento no tiro parado e a retomada do rumo.
