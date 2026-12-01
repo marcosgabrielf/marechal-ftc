@@ -5,8 +5,6 @@ import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.IMU;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
-import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -313,70 +311,9 @@ final class MarechalExecutorPassos {
     }
 
     private String alinhar(Permissao permissao, long inicioTotal) {
-        if (tags == null || !MarechalTags.escolhida(alianca)) return "SEM TAG";
-        // Descarta qualquer resultado acumulado antes deste passo. A mira
-        // depende exclusivamente das imagens recebidas depois de iniciar ATIRAR.
-        try { tags.getFreshDetections(); }
-        catch (RuntimeException erro) { return "FALHA CAMERA"; }
-        long inicio = System.nanoTime(), ultimoPulso = 0;
-        long ultimaImagemNs = 0;
-        boolean viuTag = false;
-        int anteriorE = esquerdo.getCurrentPosition(),
-            anteriorD = direito.getCurrentPosition();
-        long verificarStall = inicio;
-        while (podeContinuar(permissao, inicioTotal) &&
-                (System.nanoTime() - inicio) / 1e9 < MarechalConfig.PASSO_LIMITE_MIRA_S) {
-            List<AprilTagDetection> novas;
-            try { novas = tags.getFreshDetections(); }
-            catch (RuntimeException erro) { pararRodas(); return "FALHA CAMERA"; }
-            if (novas != null) {
-                ultimaImagemNs = System.nanoTime();
-                AprilTagClusterDetection alvo = MarechalTags.melhorAlvo(novas, alianca);
-                if (alvo != null) {
-                    viuTag = true;
-                    double lateral = alvo.ftcPose.x * 2.54 +
-                        MarechalConfig.MIRA_CAMERA_DIREITA_SAIDA_CM +
-                        MarechalConfig.MIRA_BOCA_DIREITA_TAG_CM;
-                    double frente = alvo.ftcPose.y * 2.54 -
-                        MarechalConfig.MIRA_CAMERA_ATRAS_SAIDA_CM;
-                    if (Double.isFinite(lateral) && Double.isFinite(frente) && frente > 0) {
-                        double erro = Math.toDegrees(Math.atan2(-lateral, frente));
-                        if (Math.abs(erro) <= MarechalConfig.MIRA_TOLERANCIA_GRAUS) {
-                            pararRodas(); return "OK";
-                        }
-                        double potencia = limitar(Math.abs(erro) * MarechalConfig.MIRA_GANHO,
-                            MarechalConfig.MIRA_GIRO_MINIMO,
-                            MarechalConfig.MIRA_GIRO_MAXIMO);
-                        esquerdo.setPower(erro > 0 ? -potencia : potencia);
-                        direito.setPower(erro > 0 ? potencia : -potencia);
-                        ultimoPulso = System.nanoTime();
-                    }
-                }
-            }
-            if (ultimoPulso == 0 || System.nanoTime() - ultimoPulso >
-                    MarechalConfig.MIRA_PULSO_IMAGEM_NS) pararRodas();
-            if (viuTag && System.nanoTime() - ultimaImagemNs >
-                    MarechalConfig.MIRA_IMAGEM_MAXIMA_NS) {
-                pararRodas();
-                return "IMAGEM ANTIGA";
-            }
-            if (ultimoPulso != 0 && (System.nanoTime() - verificarStall) / 1e9 >=
-                    MarechalConfig.PASSO_STALL_S) {
-                int atualE = esquerdo.getCurrentPosition(),
-                    atualD = direito.getCurrentPosition();
-                if (Math.abs(atualE - anteriorE) < MarechalConfig.PASSO_STALL_TICKS ||
-                        Math.abs(atualD - anteriorD) < MarechalConfig.PASSO_STALL_TICKS) {
-                    pararRodas();
-                    return "RODA PARADA";
-                }
-                anteriorE = atualE; anteriorD = atualD;
-                verificarStall = System.nanoTime();
-            }
-            if (!viuTag && (System.nanoTime() - inicio) / 1e9 > 0.6) break;
-            modo.idle();
-        }
-        pararRodas();
-        return viuTag ? "LIMITE MIRA" : "SEM TAG";
+        return MarechalMira.alinhar(modo, esquerdo, direito, tags, alianca,
+            MarechalConfig.PASSO_LIMITE_MIRA_S,
+            () -> podeContinuar(permissao, inicioTotal), null, true);
     }
 
     private String esperar(double segundos, Permissao permissao, long inicioTotal) {

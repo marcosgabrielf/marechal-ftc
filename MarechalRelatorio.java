@@ -158,6 +158,24 @@ final class MarechalRelatorio {
         escrever(new File(pasta, prefixo + "_trechos.txt"), texto.toString());
     }
 
+    static String salvarRepeticao(int slot, String alianca, double segundos, List<String> linhas) {
+        try {
+            File pasta = new File(PASTA);
+            if (!pasta.isDirectory() && !pasta.mkdirs())
+                throw new IOException("Nao foi possivel criar " + PASTA);
+            File arquivo = new File(pasta, MarechalConfig.format("repeticao_slot_%02d_%d.txt",
+                slot, System.currentTimeMillis()));
+            StringBuilder texto = new StringBuilder(MarechalConfig.format(
+                "Marechal - Auto Repetir | slot %02d | %s | %.2f s totais\n", slot,
+                MarechalTags.nomeAlianca(alianca), segundos));
+            for (String linha : linhas) texto.append(linha).append('\n');
+            escrever(arquivo, texto.toString());
+            return arquivo.getAbsolutePath();
+        } catch (IOException | RuntimeException erro) {
+            return "FALHA RELATORIO: " + erro.getMessage();
+        }
+    }
+
     private static void escrever(File destino, String conteudo) throws IOException {
         File temporario = new File(destino.getPath() + ".tmp");
         Writer saida = new OutputStreamWriter(new FileOutputStream(temporario), "UTF-8");

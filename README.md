@@ -11,11 +11,12 @@ Código Java para o Control Hub REV, com direção teleoperada, lançador contro
 | `MarechalLancador.java`, `MarechalVibracao.java` | Velocidade do lançador, autorização do alimentador e avisos dos controles. |
 | `MarechalTags.java`, `MarechalRecomendacao.java` | Filtro das tags e recomendação de ticks/s pela distância. |
 | `MarechalGravarPercurso.java`, `MarechalGravacao.java`, `MarechalRelatorio.java` | Gravação binária e relatórios CSV/texto. |
-| `MarechalAutoRepetir.java` | Plano B: reproduz uma gravação de slot. |
+| `MarechalAutoRepetir.java`, `MarechalExecutorRepetir.java`, `MarechalTracaoRepetir.java` | Seleção do slot, execução da gravação e correção de tração. |
+| `MarechalImu.java`, `MarechalMira.java` | Ângulo relativo para gravação e repetição, e alinhamento por AprilTag nos autônomos. |
 | `MarechalPercursos.java`, `MarechalExecutorPassos.java`, `MarechalAutoPassos.java` | Variantes editáveis, executor seguro e autônomo por passos. |
 | `MarechalTestarPercurso.java` | Teste de lista ou passo isolado, com parada ao soltar o botão. |
-| `MarechalCalibrarTicks.java`, `MarechalCalibracao.java`, `MarechalTesteIMU.java` | Medição e armazenamento da calibração de tração e conferência do IMU. |
-| `MarechalTesteGarra.java`, `MarechalAutoMira.java`, `MarechalAutoBase.java` | Modos isolados e modo seguro de espera. |
+| `MarechalCalibrarTicks.java`, `MarechalCalibracao.java` | Medição e armazenamento da calibração de tração e conferência do IMU. |
+| `MarechalAutoBase.java` | Modo seguro de espera. |
 
 Guias: [MAPEAMENTO.md](MAPEAMENTO.md) traz todos os botões; [CALIBRACAO.md](CALIBRACAO.md) registra medições; [PERCURSOS.md](PERCURSOS.md) explica os passos; [RELATORIOS_GRAVACAO.md](RELATORIOS_GRAVACAO.md) explica os arquivos de texto. A pasta `v5-final` guarda uma cópia dos fontes e guias.
 
@@ -23,17 +24,19 @@ Guias: [MAPEAMENTO.md](MAPEAMENTO.md) traz todos os botões; [CALIBRACAO.md](CAL
 
 Na Driver Station, selecione `Marechal - TeleOp`, aperte INIT, confira `Versao: v5-final`, escolha a aliança com X (azul) ou B (vermelho) do controle 1 e observe câmera e bateria. Depois de START, o analógico esquerdo acelera/dá ré e o direito vira. Y segurado por 0,4 s inverte a frente. LB ativa direção precisa. D-pad cima/baixo ajusta o limite de tração em 5%. `MIRA_ATIVA` está desligada por padrão; RB do controle 1 só gira para a tag quando essa opção for ligada no Config. O D-pad esquerdo/direito ajusta a mira em ±1°.
 
-No controle 2, RT acelera o lançador; D-pad cima/baixo muda o alvo em ±50 ticks/s; LT liga o coletor e alimenta pelo servo `pux` somente quando o lançador está pronto; LB reverte coletor e `pux`; RB reverte o lançador para desatolar. A/B posicionam a garra em 0,50/0,54. X aplica uma recomendação da webcam quando houver uma válida. O alvo inicial é 1250 ticks/s. Bateria baixa aparece na telemetria e tenta vibrar o controle 1; o fim da partida tenta vibrar os dois controles. A falta de vibração não altera os comandos.
+No controle 2, RT acelera o lançador; D-pad cima/baixo muda o alvo em ±50 ticks/s; LT liga o coletor e alimenta pelo servo `pux` somente quando o lançador está pronto; LB reverte coletor e `pux`; RB reverte o lançador para desatolar. A/B comandam as posições `GARRA_RETORNO` e `GARRA_BATIDA` do Config, atualmente 0,50 e 1,00. X aplica uma recomendação da webcam quando houver uma válida. O alvo inicial é 1250 ticks/s. Bateria baixa aparece na telemetria e tenta vibrar o controle 1; o fim da partida tenta vibrar os dois controles. A falta de vibração não altera os comandos.
 
 ## Calibrar o lançador e os ticks
 
 O lançador usa **ticks por segundo**, não RPM diretamente. Para ajustar, mantenha RT, observe `Lancador alvo`, `Lancador atual` e `Lancador estado` na telemetria, e teste disparos reais. Use o D-pad do controle 2 para variar em passos de 50 ticks/s e anote distância, alvo, velocidade estabilizada e resultado. O ponto medido até agora é **61 pol → 1250 ticks/s**; as outras três linhas da tabela em `MarechalConfig.java` estão vazias e não participam da recomendação. Para converter: `RPM = ticks/s × 60 ÷ ticks por volta do eixo medido`; confirme os ticks por volta e a relação de engrenagens antes de atribuir um valor em RPM à roda lançadora.
 
-Para a tração, use `Marechal - Calibrar Ticks`. Na página DISTÂNCIA: A zera encoders/IMU, X segurado move devagar, meça a distância com fita, ajuste centímetros no D-pad, Y registra, LB descarta e B segurado por 1 s salva a média. RB abre a página GIRO: A zera, X segurado gira à esquerda, Y registra ticks/grau pelo IMU e B segurado salva. Faça mais de uma medição. Em `Marechal - Teste IMU`, gire à esquerda e confira se o ângulo aumenta; X zera. A calibração salva fica separada dos percursos.
+Para a tração, use `Marechal - Calibrar Ticks`. Na página DISTÂNCIA: A zera encoders/IMU, X segurado move devagar, meça a distância com fita, ajuste centímetros no D-pad, Y registra, LB descarta e B segurado por 1 s salva a média. RB abre a página GIRO. A zera, X segurado gira à esquerda, Y registra ticks/grau pelo IMU e B segurado salva. Ao girar à esquerda, confira se o ângulo mostrado em `IMU (+ esquerda)` aumenta. Faça mais de uma medição. A calibração salva fica separada dos percursos.
 
 ## Gravar, editar e executar o autônomo
 
-`Marechal - Gravar Percurso` grava até 25 s: escolha um dos 10 slots na INIT pelo D-pad esquerdo/direito, START, toque X para iniciar e novamente para salvar. `Marechal - Auto Repetir` seleciona o slot na INIT e o reproduz. Cada gravação também gera CSV e resumo de trechos em `/sdcard/FIRST/Marechal/relatorios/`. É o plano B para o autônomo por passos.
+`Marechal - Gravar Percurso` grava até 25 s: escolha um dos 10 slots na INIT pelo D-pad esquerdo/direito, START, toque X para iniciar e novamente para salvar. Cada gravação gera CSV e resumo dos trechos. Em `Marechal - Auto Repetir`, selecione o slot e a aliança na INIT e largue do mesmo ponto e orientação da gravação. O replay acompanha os ticks gravados e corrige o rumo pelo IMU quando os dois estiverem disponíveis. Slots antigos continuam funcionando com sua referência de encoder.
+
+Para usar a AprilTag, grave o tiro com a tração parada e escolha a aliança na INIT. O replay tenta alinhar antes de alimentar e retoma o rumo quando ainda há movimento ou outro tiro gravado. Tiros gravados em movimento seguem o rumo do slot. Se o lançador perder velocidade, a alimentação e o tempo gravado pausam. A espera pelo lançador é limitada a 3 s por tiro. Todas as pausas contam no prazo de 30 s a partir do START. O relatório de repetição fica em `/sdcard/FIRST/Marechal/relatorios/`.
 
 Edite as variantes 1 a 5 em `MarechalPercursos.java`, com até 10 linhas por lista: `ANDAR(89, Velocidade.NORMAL)`, `GIRAR(90)`, `ATIRAR(0.8)` ou `ESPERAR(1.0)`. A mesma lista é usada nas duas alianças a partir de largadas correspondentes. **Todas as listas estão vazias nesta versão**; o autônomo fica parado e mostra `PERCURSO AUSENTE/CORROMPIDO` até uma lista ser preenchida e compilada. No modo `Marechal - Testar Percurso`, selecione variante e passo na INIT; segure RT para a lista ou X para um único passo. Soltar interrompe; fora do teste, os joysticks reposicionam.
 
@@ -42,10 +45,11 @@ No `Marechal - Auto Passos`, escolha variante com D-pad esquerda/direita e alian
 ## Parâmetros no Config
 
 - `VERSAO`, nomes de hardware e direções: identifique a configuração carregada no Hub.
-- `IMU_LOGO_FACING`, `IMU_USB_FACING`, `IMU_SINAL_YAW`: dependem da montagem real do Hub; confirme no Teste IMU.
+- `IMU_LOGO_FACING`, `IMU_USB_FACING` e `IMU_SINAL_YAW` dependem da montagem real do Hub. Confira o sentido do ângulo na página GIRO de `Marechal - Calibrar Ticks`.
 - `LANCADOR_ALVO_INICIAL`, limites e `LANCADOR_PASSO`: velocidade alvo em ticks/s e ajuste de 50.
 - `MIRA_ATIVA`, offsets da webcam, tolerância, ganho e tabela distância→ticks/s: controle e recomendação da mira.
 - `PASSO_*`: potências, rampas, tolerâncias, erro de roda/ângulo por 0,5 s, prazo do passo e total de 28 s; `AUTO_LIMITE_TOTAL_S` corta aos 30 s.
+- `REPETIR_*`: ganho e tolerâncias do replay, potência mínima para detectar roda parada e limites de espera e retorno da mira.
 - `TELEOP_DURACAO_S`, limite de bateria e `VIBRACAO_*`: avisos dos controles. O limite de bateria fica em `MarechalDiagnostico.java`.
 
 ## Limitações conhecidas
@@ -61,9 +65,9 @@ As cinco variantes de passos ainda não foram medidas no campo nem testadas em m
 
 - [ ] Driver Station mostra `v5-final` e a configuração de hardware correta.
 - [ ] Bateria carregada; tensão visível no TeleOp; controles conectados.
-- [ ] Em Teste IMU, giro à esquerda aumenta o ângulo; em Calibrar Ticks, medidas estão salvas.
+- [ ] Em Calibrar Ticks, o giro à esquerda aumenta o ângulo do IMU e as medidas estão salvas.
 - [ ] Teste curta distância e um giro isolado em área livre; confira sentidos e parada ao soltar X/RT.
 - [ ] Lançador atinge alvo, alimentador só atua quando pronto, garra e coletor funcionam.
 - [ ] Se usar câmera, escolha aliança e confirme tag nova e desvio coerente.
 - [ ] Preencha, compile e teste a variante; confira estimativa abaixo de 30 s e relatório da execução.
-- [ ] Confirme que STOP corta motores e que o Auto Repetir permanece disponível como plano B.
+- [ ] Grave e repita uma reta, uma curva e um tiro parado seguido de deslocamento. Confira o relatório e verifique se STOP corta os motores.
