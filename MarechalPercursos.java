@@ -55,11 +55,24 @@ final class MarechalPercursos {
         // ATIRAR(0.8),                  // exemplo: alvo padrao 1250
     };
 
-    // VARIANTES 2 a 5 - mesmo formato, ainda sem trajeto medido.
+    // VARIANTES 2 e 3 - mesmo formato, ainda sem trajeto medido.
     static final Passo[] VARIANTE_2 = { };
     static final Passo[] VARIANTE_3 = { };
-    static final Passo[] VARIANTE_4 = { };
-    static final Passo[] VARIANTE_5 = { };
+
+    // VARIANTE 4 - ensaio da mira e do lancador, sem deslocamento.
+    // Primeiro teste sem bolinhas, de frente para a tag.
+    static final Passo[] VARIANTE_4 = {
+        ATIRAR(10.0, 1250),
+    };
+
+    // VARIANTE 5 - ensaio curto em area livre, sem lancador.
+    // Testar primeiro um passo por vez em "Marechal - Testar Percurso".
+    static final Passo[] VARIANTE_5 = {
+        ANDAR(20, Velocidade.LENTA),
+        GIRAR(30),
+        GIRAR(-30),
+        ANDAR(-20, Velocidade.LENTA),
+    };
 
     private MarechalPercursos() { }
 
@@ -102,7 +115,7 @@ final class MarechalPercursos {
         for (Passo passo : passos) {
             if (passo.tipo == Tipo.ANDAR) soma += Math.min(18.0, Math.max(2.0,
                 Math.abs(passo.valor) / (passo.velocidade == Velocidade.LENTA ?
-                    12.0 : 25.0) + 2.0));
+                    12.0 : 25.0) + MarechalConfig.PASSO_RETA_TEMPO_EXTRA_S));
             else if (passo.tipo == Tipo.GIRAR) soma += Math.min(10.0,
                 Math.max(2.0, Math.abs(passo.valor) / 45.0 + 2.0));
             else if (passo.tipo == Tipo.ATIRAR) soma +=

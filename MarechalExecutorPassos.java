@@ -156,7 +156,7 @@ final class MarechalExecutorPassos {
         long inicio = System.nanoTime();
         double limite = Math.min(18.0, Math.max(2.0,
             Math.abs(passo.valor) / (passo.velocidade == MarechalPercursos.Velocidade.LENTA ?
-                12.0 : 25.0) + 2.0));
+                12.0 : 25.0) + MarechalConfig.PASSO_RETA_TEMPO_EXTRA_S));
         double base = passo.velocidade == MarechalPercursos.Velocidade.LENTA ?
             MarechalConfig.PASSO_ANDAR_LENTO : MarechalConfig.PASSO_ANDAR_NORMAL;
         int inicioE = esquerdo.getCurrentPosition(), inicioD = direito.getCurrentPosition();
@@ -281,12 +281,17 @@ final class MarechalExecutorPassos {
             return fimInterrompido(inicioTotal);
         lancador.definirAlvo(passo.alvo);
         long inicio = System.nanoTime();
+        int falhasEncoderNaPartida = 0;
         while (podeContinuar(permissao, inicioTotal) &&
                 (System.nanoTime() - inicio) / 1e9 < MarechalConfig.PASSO_LIMITE_PRONTO_S) {
             lancador.atualizar(true);
             if (lancador.pronto()) break;
-            if (lancador.estado().startsWith("ENCODER SEM SINAL"))
-                return "FALHA ENCODER LANCADOR";
+            if (lancador.estado().startsWith("ENCODER SEM SINAL")) {
+                if (++falhasEncoderNaPartida > 1) return "FALHA ENCODER LANCADOR";
+                // Uma falha intermitente pode voltar na segunda verificacao;
+                // nenhuma bola e alimentada enquanto a velocidade nao for medida.
+                lancador.atualizar(false);
+            }
             mostrar(passo, (System.nanoTime() - inicio) / 1e9,
                 lancador.velocidade(), yaw());
             modo.idle();
@@ -294,17 +299,43 @@ final class MarechalExecutorPassos {
         if (!podeContinuar(permissao, inicioTotal))
             return fimInterrompido(inicioTotal);
         if (!lancador.pronto()) return "TEMPO LIMITE: LANCADOR NAO PRONTO";
-        inicio = System.nanoTime();
+        long ultimoInstante = System.nanoTime();
+        long alimentacaoNs = 0;
+        long inicioPausaNs = 0;
+        boolean estavaAlimentando = false;
         while (podeContinuar(permissao, inicioTotal) &&
-                (System.nanoTime() - inicio) / 1e9 < passo.valor) {
+                alimentacaoNs / 1e9 < passo.valor) {
+            long agora = System.nanoTime();
+            if (estavaAlimentando) alimentacaoNs += agora - ultimoInstante;
+            ultimoInstante = agora;
             lancador.atualizar(true);
-            coletor.setPower(MarechalConfig.COLETOR_POTENCIA);
-            pux.setPower(MarechalConfig.PUX_POTENCIA);
-            mostrar(passo, (System.nanoTime() - inicio) / 1e9,
+            if (lancador.estado().startsWith("ENCODER SEM SINAL")) {
+                ultimaAlimentacaoS = alimentacaoNs / 1e9;
+                coletor.setPower(0);
+                pux.setPower(0);
+                return "FALHA ENCODER LANCADOR";
+            }
+            if (lancador.pronto()) {
+                inicioPausaNs = 0;
+                coletor.setPower(MarechalConfig.COLETOR_POTENCIA);
+                pux.setPower(MarechalConfig.PUX_POTENCIA);
+                estavaAlimentando = true;
+            } else {
+                coletor.setPower(0);
+                pux.setPower(0);
+                estavaAlimentando = false;
+                if (inicioPausaNs == 0) inicioPausaNs = agora;
+                if ((agora - inicioPausaNs) / 1e9 >=
+                        MarechalConfig.PASSO_LIMITE_RECUPERACAO_S) {
+                    ultimaAlimentacaoS = alimentacaoNs / 1e9;
+                    return "LANCADOR PERDEU VELOCIDADE";
+                }
+            }
+            mostrar(passo, alimentacaoNs / 1e9,
                 lancador.velocidade(), yaw());
             modo.idle();
         }
-        ultimaAlimentacaoS = (System.nanoTime() - inicio) / 1e9;
+        ultimaAlimentacaoS = alimentacaoNs / 1e9;
         if (!podeContinuar(permissao, inicioTotal))
             return fimInterrompido(inicioTotal);
         return "OK".equals(mira) ? "OK" : "OK SEM MIRA: " + mira;
@@ -354,7 +385,16 @@ final class MarechalExecutorPassos {
                          double medido, double angulo) {
         modo.telemetry.addData("PASSO", passo.descricao());
         modo.telemetry.addData("Tempo", MarechalConfig.format("%.1f s", tempo));
-        modo.telemetry.addData("Medido", MarechalConfig.format("%.1f / %.1f", medido, angulo));
+        if (passo.tipo == MarechalPercursos.Tipo.ATIRAR) {
+            modo.telemetry.addData("Lancador", MarechalConfig.format(
+                "%d alvo / %.0f atual / %s", lancador.alvo(),
+                lancador.velocidade(), lancador.estado()));
+            modo.telemetry.addData("Pux", pux.getPower() > 0 ?
+                "ALIMENTANDO" : "AGUARDANDO VELOCIDADE");
+        } else {
+            modo.telemetry.addData("Medido", MarechalConfig.format(
+                "%.1f / %.1f", medido, angulo));
+        }
         modo.telemetry.update();
     }
 

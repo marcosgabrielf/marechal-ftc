@@ -66,6 +66,7 @@ public class MarechalAutoPassos extends LinearOpMode {
         VisionPortal portal = null;
         AprilTagProcessor tags = null;
         String estadoCamera = "SEM WEBCAM: ATIRAR SEM MIRA";
+        String tagsVisiveis = "NENHUMA";
         try {
             List<WebcamName> cameras = hardwareMap.getAll(WebcamName.class);
             if (!cameras.isEmpty()) {
@@ -93,6 +94,15 @@ public class MarechalAutoPassos extends LinearOpMode {
         double estimativa = Double.NaN;
         try {
             while (opModeInInit()) {
+                if (portal != null) {
+                    try {
+                        estadoCamera = String.valueOf(portal.getCameraState());
+                        tagsVisiveis = MarechalTags.vistos(tags.getDetections());
+                    } catch (RuntimeException erro) {
+                        estadoCamera = "FALHA WEBCAM: ATIRAR SEM MIRA";
+                        tagsVisiveis = "FALHA NA LEITURA";
+                    }
+                }
                 telemetry.addData("Versao", MarechalConfig.VERSAO);
                 if (gamepad1.dpad_left && !esquerdaAntes)
                     variante = Math.max(1, variante - 1);
@@ -118,6 +128,8 @@ public class MarechalAutoPassos extends LinearOpMode {
                 telemetry.addLine("D-pad esquerda/direita: variante 1 a 5; X azul, B vermelho.");
                 telemetry.addData("Variante", variante);
                 telemetry.addData("Alianca", MarechalTags.nomeAlianca(alianca));
+                telemetry.addData("Compensacao mira", MarechalConfig.format("%+.0f graus",
+                    MarechalConfig.MIRA_COMPENSACAO_PADRAO_GRAUS));
                 telemetry.addData("Percurso", erroPercurso == null ?
                     passos.length + " PASSOS VALIDOS" :
                     ">>> PERCURSO AUSENTE/CORROMPIDO: FICARA PARADO <<<");
@@ -130,6 +142,7 @@ public class MarechalAutoPassos extends LinearOpMode {
                 telemetry.addData("Calibracao", calibrado ? "PRONTA" :
                     "AUSENTE: ANDAR BLOQUEADO");
                 telemetry.addData("Camera", estadoCamera);
+                telemetry.addData("Tags vistas", tagsVisiveis);
                 if (!MarechalTags.escolhida(alianca))
                     telemetry.addLine("ALIANCA NAO ESCOLHIDA: ATIRAR SEM MIRA");
                 if (falhaHardware != null) telemetry.addData("BLOQUEADO", falhaHardware);

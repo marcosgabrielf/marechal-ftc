@@ -31,7 +31,9 @@ final class MarechalTracao {
     }
 
     void atualizarMira(double alvoEsquerda, double alvoDireita) {
-        aplicarAlvo(alvoEsquerda, alvoDireita);
+        esquerda = alvoEsquerda;
+        direita = alvoDireita;
+        ultimoTempoNs = System.nanoTime();
     }
 
     void pararMira() {

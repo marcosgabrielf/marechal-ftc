@@ -58,6 +58,7 @@ public class MarechalTestarPercurso extends LinearOpMode {
         VisionPortal portal = null;
         AprilTagProcessor tags = null;
         String estadoCamera = "SEM WEBCAM: TIRO SEM MIRA";
+        String tagsVisiveis = "NENHUMA";
         try {
             List<WebcamName> cameras = hardwareMap.getAll(WebcamName.class);
             if (!cameras.isEmpty()) {
@@ -88,6 +89,15 @@ public class MarechalTestarPercurso extends LinearOpMode {
         double total = 0;
         try {
             while (opModeInInit()) {
+                if (portal != null) {
+                    try {
+                        estadoCamera = String.valueOf(portal.getCameraState());
+                        tagsVisiveis = MarechalTags.vistos(tags.getDetections());
+                    } catch (RuntimeException erro) {
+                        estadoCamera = "FALHA WEBCAM: TIRO SEM MIRA";
+                        tagsVisiveis = "FALHA NA LEITURA";
+                    }
+                }
                 telemetry.addData("Versao", MarechalConfig.VERSAO);
                 if (gamepad1.dpad_left && !esquerdaAntes)
                     variante = Math.max(1, variante - 1);
@@ -98,9 +108,10 @@ public class MarechalTestarPercurso extends LinearOpMode {
                 MarechalPercursos.Passo[] passos = MarechalPercursos.variante(variante);
                 if (gamepad1.dpad_up && !cimaAntes)
                     selecionado = Math.max(0, selecionado - 1);
-                if (gamepad1.dpad_down && !baixoAntes)
+                if (passos.length > 0 && gamepad1.dpad_down && !baixoAntes)
                     selecionado = Math.min(passos.length - 1, selecionado + 1);
-                selecionado = Math.min(selecionado, passos.length - 1);
+                selecionado = passos.length == 0 ? 0 :
+                    Math.max(0, Math.min(selecionado, passos.length - 1));
                 cimaAntes = gamepad1.dpad_up;
                 baixoAntes = gamepad1.dpad_down;
                 if (gamepad1.x) alianca = MarechalTags.AZUL;
@@ -111,10 +122,13 @@ public class MarechalTestarPercurso extends LinearOpMode {
                 telemetry.addData("Passo escolhido", passos.length == 0 ? "VAZIO" :
                     (selecionado + 1) + ": " + passos[selecionado].descricao());
                 telemetry.addData("Alianca", MarechalTags.nomeAlianca(alianca));
+                telemetry.addData("Compensacao mira", MarechalConfig.format("%+.0f graus",
+                    MarechalConfig.MIRA_COMPENSACAO_PADRAO_GRAUS));
                 telemetry.addData("IMU", estadoImu);
                 telemetry.addData("Calibracao", temCalibracao ? "PRONTA" :
                     "AUSENTE: ANDAR BLOQUEADO");
                 telemetry.addData("Camera", estadoCamera);
+                telemetry.addData("Tags vistas", tagsVisiveis);
                 telemetry.addLine("RT segurado = lista; X segurado = passo escolhido.");
                 telemetry.addLine("Soltar para imediatamente. Joysticks reposicionam fora do teste.");
                 telemetry.update();
@@ -128,8 +142,10 @@ public class MarechalTestarPercurso extends LinearOpMode {
                 MarechalPercursos.Passo[] passos = MarechalPercursos.variante(variante);
                 if (gamepad1.dpad_up && !cimaAntes)
                     selecionado = Math.max(0, selecionado - 1);
-                if (gamepad1.dpad_down && !baixoAntes)
+                if (passos.length > 0 && gamepad1.dpad_down && !baixoAntes)
                     selecionado = Math.min(passos.length - 1, selecionado + 1);
+                selecionado = passos.length == 0 ? 0 :
+                    Math.max(0, Math.min(selecionado, passos.length - 1));
                 cimaAntes = gamepad1.dpad_up;
                 baixoAntes = gamepad1.dpad_down;
                 boolean rt = gamepad1.right_trigger > MarechalConfig.GATILHO_ATIVO;

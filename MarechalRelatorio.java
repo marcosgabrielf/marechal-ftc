@@ -147,7 +147,8 @@ final class MarechalRelatorio {
                 a.alimentacao ? 1 : 0, a.pux, a.coletor));
         }
         StringBuilder texto = new StringBuilder();
-        texto.append("Marechal - resumo do percurso, slot ").append(slot).append('\n');
+        texto.append("Marechal - resumo do percurso, slot ").append(slot)
+            .append(" | ").append(MarechalSlots.nome(slot)).append('\n');
         texto.append("Tipo pelos controles; trechos menores que 0,15 s ignorados.\n");
         texto.append("Distancia assinada no centro do robo; IMU: + esquerda.\n");
         texto.append("Sugestoes arredondadas sao informativas, nao passos autonomos.\n\n");
@@ -166,8 +167,8 @@ final class MarechalRelatorio {
             File arquivo = new File(pasta, MarechalConfig.format("repeticao_slot_%02d_%d.txt",
                 slot, System.currentTimeMillis()));
             StringBuilder texto = new StringBuilder(MarechalConfig.format(
-                "Marechal - Auto Repetir | slot %02d | %s | %.2f s totais\n", slot,
-                MarechalTags.nomeAlianca(alianca), segundos));
+                "Marechal - Auto Repetir | slot %02d | %s | %s | %.2f s totais\n", slot,
+                MarechalSlots.nome(slot), MarechalTags.nomeAlianca(alianca), segundos));
             for (String linha : linhas) texto.append(linha).append('\n');
             escrever(arquivo, texto.toString());
             return arquivo.getAbsolutePath();

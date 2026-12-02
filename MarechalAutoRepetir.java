@@ -77,12 +77,17 @@ public class MarechalAutoRepetir extends LinearOpMode {
             boolean slotEsquerdaAntes = false, slotDireitaAntes = false;
             while (opModeInInit()) {
                 telemetry.addData("Versao", MarechalConfig.VERSAO);
-                if (gamepad1.x) alianca = MarechalTags.AZUL;
-                if (gamepad1.b) alianca = MarechalTags.VERMELHO;
                 if (gamepad1.dpad_left && !slotEsquerdaAntes)
                     slot = Math.max(1, slot - 1);
                 if (gamepad1.dpad_right && !slotDireitaAntes)
                     slot = Math.min(MarechalConfig.NUMERO_SLOTS, slot + 1);
+                String aliancaDoSlot = MarechalSlots.alianca(slot);
+                if (MarechalTags.escolhida(aliancaDoSlot)) alianca = aliancaDoSlot;
+                else {
+                    if (slot != slotCarregado) alianca = "";
+                    if (gamepad1.x) alianca = MarechalTags.AZUL;
+                    if (gamepad1.b) alianca = MarechalTags.VERMELHO;
+                }
                 slotEsquerdaAntes = gamepad1.dpad_left;
                 slotDireitaAntes = gamepad1.dpad_right;
                 if (slot != slotCarregado) {
@@ -101,13 +106,18 @@ public class MarechalAutoRepetir extends LinearOpMode {
                     catch (RuntimeException erro) { cameraFalhou = true; }
                 }
                 double bateria = MarechalDiagnostico.tensaoBateria(hardwareMap);
-                telemetry.addLine("INIT: X azul, B vermelho. START inicia.");
+                telemetry.addLine("INIT: START inicia. Slots 1-6 escolhem a alianca.");
                 telemetry.addLine(MarechalTags.escolhida(alianca) ?
                     ">>> ALIANCA: " + MarechalTags.nomeAlianca(alianca) + " <<<" :
                     ">>> " + MarechalTags.nomeAlianca(alianca) + " <<<");
                 telemetry.addLine("D-pad esquerda/direita: escolhe a gravacao.");
                 telemetry.addData("Slot selecionado", slot + " / " + MarechalConfig.NUMERO_SLOTS);
+                telemetry.addLine(">>> LARGADA: " + MarechalSlots.nome(slot) + " <<<");
+                if (!MarechalTags.escolhida(aliancaDoSlot))
+                    telemetry.addLine("Slot livre: X azul / B vermelho.");
                 telemetry.addData("Webcam", cameraFalhou ? "FALHA: SEM MIRA" : estadoCamera);
+                telemetry.addData("Compensacao mira", MarechalConfig.format("%+.0f graus",
+                    MarechalConfig.MIRA_COMPENSACAO_PADRAO_GRAUS));
                 telemetry.addData("Tags vistas", tagsVisiveis);
                 telemetry.addData("IMU", imu.disponivel() ? "PRONTO" : "INDISPONIVEL");
                 telemetry.addData("Alvo", alvoInit == null ? "NAO VISIVEL" : alvoInit.metadata.name);
@@ -156,7 +166,7 @@ public class MarechalAutoRepetir extends LinearOpMode {
             } else {
                 MarechalExecutorRepetir executor = new MarechalExecutorRepetir(this,
                     esquerdo, direito, coletor, pux, lancador, imu,
-                    cameraFalhou ? null : tags, alianca, trajeto, calibracao, prazo);
+                    cameraFalhou ? null : tags, alianca, slot, trajeto, calibracao, prazo);
                 try { resultado = executor.executar(); }
                 catch (RuntimeException erro) {
                     resultado = "FALHA: " + erro.getClass().getSimpleName();
@@ -166,6 +176,7 @@ public class MarechalAutoRepetir extends LinearOpMode {
             String arquivo = MarechalRelatorio.salvarRepeticao(slot, alianca,
                 (System.nanoTime() - inicio) / 1e9, linhas);
             telemetry.addData("Auto Repetir", resultado);
+            telemetry.addData("Largada", MarechalSlots.nome(slot));
             telemetry.addData("Relatorio", arquivo);
             telemetry.update();
             while (opModeIsActive() && System.nanoTime() < prazo) idle();

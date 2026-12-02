@@ -50,6 +50,7 @@ public class MarechalGravarPercurso extends LinearOpMode {
                 slot = Math.min(MarechalConfig.NUMERO_SLOTS, slot + 1);
             telemetry.addLine("GRAVAR: D-pad esquerda/direita escolhe o slot.");
             telemetry.addData("Slot selecionado", slot + " / " + MarechalConfig.NUMERO_SLOTS);
+            telemetry.addLine(">>> LARGADA: " + MarechalSlots.nome(slot) + " <<<");
             telemetry.addData("Situacao", MarechalGravacao.existe(hardwareMap.appContext, slot)
                 ? "OCUPADO: gravar substitui este slot" : "VAZIO");
             telemetry.addLine("START ativa; X comeca a gravar; X salva.");
@@ -166,6 +167,7 @@ public class MarechalGravarPercurso extends LinearOpMode {
 
                 telemetry.addData("Estado", estado);
                 telemetry.addData("Slot", slot);
+                telemetry.addData("Largada", MarechalSlots.nome(slot));
                 telemetry.addData("Frente", tracao.frenteInvertida() ?
                     "OPOSTA (Y alterna)" : "PADRAO (Y alterna)");
                 if (resumo.isEmpty()) {
@@ -223,7 +225,8 @@ public class MarechalGravarPercurso extends LinearOpMode {
         try {
             MarechalGravacao.Trajeto trajeto = new MarechalGravacao.Trajeto(amostras, duracao);
             MarechalGravacao.salvar(hardwareMap.appContext, trajeto, slot);
-            String estado = MarechalConfig.format("SLOT %d SALVO: %.1f s.", slot, duracao);
+            String estado = MarechalConfig.format("SLOT %d (%s) SALVO: %.1f s.",
+                slot, MarechalSlots.nome(slot), duracao);
             try {
                 relatorio.add(new MarechalRelatorio.Amostra(duracao, 0, 0, 0, 0,
                     ticksEsquerdo, ticksDireito, yaw, alvoLancador, 0,

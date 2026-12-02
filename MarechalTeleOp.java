@@ -134,11 +134,18 @@ public class MarechalTeleOp extends LinearOpMode {
             MarechalComandos comandos = new MarechalComandos();
             MarechalVibracao vibracao = new MarechalVibracao();
             boolean desatolandoAntes = false;
-            double ajusteGraus = 0.0;
+            double ajusteGraus = MarechalConfig.MIRA_COMPENSACAO_PADRAO_GRAUS;
             AprilTagClusterDetection ultimoAlvo = null;
             long ultimaImagemNs = 0;
+            long ultimaCapturaNs = Long.MIN_VALUE;
+            long capturaObservadaNs = 0;
+            int imagensNovas = 0;
             long ultimoPulsoMiraNs = 0;
+            long duracaoPulsoMiraNs = 0;
             boolean miraPressionadaAntes = false;
+            boolean miraAlinhada = false;
+            long inicioDesvioPersistenteNs = 0;
+            String grupoMiraTravado = null;
             long inicioTeleOpNs = System.nanoTime();
             long ultimaLeituraBateriaNs = 0;
             double tensaoBateria = Double.NaN;
@@ -153,6 +160,11 @@ public class MarechalTeleOp extends LinearOpMode {
                 vibracao.atualizarFimPartida(gamepad1, gamepad2,
                     (agoraNs - inicioTeleOpNs) / 1e9);
                 comandos.atualizar(gamepad1, gamepad2);
+                if (!comandos.solicitarMira || !miraPressionadaAntes) {
+                    grupoMiraTravado = null;
+                    miraAlinhada = false;
+                    inicioDesvioPersistenteNs = 0;
+                }
                 if (comandos.inverterFrente) {
                     tracao.alternarFrente();
                     vibracao.frenteInvertida(gamepad1);
@@ -170,19 +182,59 @@ public class MarechalTeleOp extends LinearOpMode {
                 boolean imagemNova = false;
                 if (tags != null) {
                     try {
-                        List<AprilTagDetection> novas = tags.getFreshDetections();
-                        if (novas != null) {
-                            imagemNova = true;
+                        // getDetections() pode repetir a ultima lista. O instante de
+                        // captura identifica um quadro novo sem depender de
+                        // getFreshDetections(), que pode devolver null neste Hub.
+                        List<AprilTagDetection> deteccoes = tags.getDetections();
+                        AprilTagClusterDetection candidato =
+                            MarechalTags.melhorAlvo(deteccoes, alianca);
+                        if (comandos.solicitarMira) {
+                            // Manter o mesmo grupo enquanto RB esta pressionado.
+                            // Os grupos AUDIENCE e SCORING podem aparecer alternados.
+                            if (grupoMiraTravado == null && candidato != null)
+                                grupoMiraTravado = candidato.metadata.name;
+                            if (grupoMiraTravado != null) {
+                                candidato = null;
+                                if (deteccoes != null) {
+                                    for (AprilTagDetection deteccao : deteccoes) {
+                                        if (!(deteccao instanceof AprilTagClusterDetection))
+                                            continue;
+                                        AprilTagClusterDetection grupo =
+                                            (AprilTagClusterDetection) deteccao;
+                                        if (MarechalTags.alvoValido(grupo, alianca) &&
+                                                grupoMiraTravado.equals(grupo.metadata.name) &&
+                                                (candidato == null ||
+                                                Math.abs(grupo.ftcPose.bearing) <
+                                                Math.abs(candidato.ftcPose.bearing)))
+                                            candidato = grupo;
+                                    }
+                                }
+                            }
+                        }
+                        long capturaNs = candidato == null ? Long.MIN_VALUE :
+                            candidato.frameAcquisitionNanoTime;
+                        capturaObservadaNs = capturaNs == Long.MIN_VALUE ? 0 : capturaNs;
+                        if (capturaNs > 0 && capturaNs != ultimaCapturaNs) {
+                            // O primeiro quadro apenas estabelece a referencia:
+                            // nunca gira com uma deteccao guardada antes de START.
+                            imagemNova = ultimaCapturaNs != Long.MIN_VALUE;
+                            ultimaCapturaNs = capturaNs;
                             ultimaImagemNs = System.nanoTime();
-                            tagsVisiveis = MarechalTags.vistos(novas);
-                            ultimoAlvo = MarechalTags.melhorAlvo(novas, alianca);
+                            ultimoAlvo = candidato;
+                            tagsVisiveis = MarechalTags.vistos(deteccoes);
+                            imagensNovas++;
+                        } else if (candidato == null) {
+                            ultimoAlvo = null;
+                            tagsVisiveis = MarechalTags.vistos(deteccoes);
                         }
                         estadoCamera = String.valueOf(portal.getCameraState());
                         if (ultimaImagemNs != 0 && System.nanoTime() - ultimaImagemNs <=
                                 MarechalConfig.MIRA_IMAGEM_MAXIMA_NS)
                             alvo = ultimoAlvo;
-                        else
+                        else {
+                            ultimoAlvo = null;
                             tagsVisiveis = "IMAGEM ANTIGA";
+                        }
                     } catch (RuntimeException erro) {
                         estadoCamera = "FALHA NA WEBCAM";
                         tagsVisiveis = "FALHA NA LEITURA";
@@ -206,6 +258,24 @@ public class MarechalTeleOp extends LinearOpMode {
                         desvioCorrigido = Math.toDegrees(Math.atan2(
                             -lateralCm, frenteCm)) + ajusteGraus;
                 }
+                if (comandos.solicitarMira && imagemNova &&
+                        Double.isFinite(desvioCorrigido)) {
+                    double erroAbsoluto = Math.abs(desvioCorrigido);
+                    if (erroAbsoluto <= MarechalConfig.MIRA_TOLERANCIA_GRAUS) {
+                        miraAlinhada = true;
+                        inicioDesvioPersistenteNs = 0;
+                    } else if (miraAlinhada) {
+                        if (erroAbsoluto <= MarechalConfig.MIRA_TELEOP_REABRIR_GRAUS)
+                            inicioDesvioPersistenteNs = 0;
+                        else if (inicioDesvioPersistenteNs == 0)
+                            inicioDesvioPersistenteNs = agoraNs;
+                        else if (agoraNs - inicioDesvioPersistenteNs >=
+                                MarechalConfig.MIRA_TELEOP_REABRIR_NS) {
+                            miraAlinhada = false;
+                            inicioDesvioPersistenteNs = 0;
+                        }
+                    }
+                }
                 String estadoMira;
                 if (!MarechalConfig.MIRA_ATIVA) {
                     ultimoPulsoMiraNs = 0;
@@ -216,33 +286,37 @@ public class MarechalTeleOp extends LinearOpMode {
                     if (miraPressionadaAntes) tracao.pararMira();
                     tracao.atualizar(comandos.andar, comandos.girar, comandos.preciso);
                     estadoMira = "MANUAL; segure RB para mirar";
-                } else if (!imagemNova) {
-                    // Uma imagem concede um unico pulso curto; nao recalcular
-                    // nem prolongar o giro ate chegar outra imagem.
-                    if (ultimoPulsoMiraNs != 0 && System.nanoTime() -
-                            ultimoPulsoMiraNs <= MarechalConfig.MIRA_PULSO_IMAGEM_NS) {
-                        estadoMira = "PULSO DA IMAGEM ATUAL";
-                    } else {
-                        tracao.pararMira();
-                        estadoMira = "AGUARDANDO IMAGEM NOVA";
-                    }
                 } else if (alvo == null || !Double.isFinite(desvioCorrigido)) {
                     ultimoPulsoMiraNs = 0;
                     tracao.pararMira();
-                    estadoMira = alvo == null ? "SEM CELULA DA ALIANCA" :
+                    estadoMira = alvo == null ? "SEM CELULA DA ALIANCA / IMAGEM ANTIGA" :
                         "POSE INVALIDA: PARADO";
-                } else if (Math.abs(desvioCorrigido) <=
-                        MarechalConfig.MIRA_TOLERANCIA_GRAUS) {
+                } else if (miraAlinhada) {
                     ultimoPulsoMiraNs = 0;
                     tracao.pararMira();
                     estadoMira = "ALINHADO";
+                } else if (ultimoPulsoMiraNs != 0 && agoraNs - ultimoPulsoMiraNs <
+                        duracaoPulsoMiraNs) {
+                    // Uma imagem nova durante o pulso nao prolonga o movimento.
+                    estadoMira = "PULSO DA IMAGEM ATUAL";
+                } else if (ultimoPulsoMiraNs != 0 && agoraNs - ultimoPulsoMiraNs <
+                        duracaoPulsoMiraNs + MarechalConfig.MIRA_TELEOP_PAUSA_NS) {
+                    tracao.pararMira();
+                    estadoMira = "ESTABILIZANDO";
+                } else if (!imagemNova) {
+                    tracao.pararMira();
+                    estadoMira = "AGUARDANDO IMAGEM NOVA";
                 } else {
-                    double giro = Math.max(MarechalConfig.MIRA_GIRO_MINIMO,
-                        Math.min(MarechalConfig.MIRA_GIRO_MAXIMO,
+                    double giro = Math.max(MarechalConfig.MIRA_TELEOP_GIRO_MINIMO,
+                        Math.min(MarechalConfig.MIRA_TELEOP_GIRO_MAXIMO,
                             Math.abs(desvioCorrigido) * MarechalConfig.MIRA_GANHO));
                     double esquerdaMira = desvioCorrigido > 0 ? -giro : giro;
                     tracao.atualizarMira(esquerdaMira, -esquerdaMira);
-                    ultimoPulsoMiraNs = System.nanoTime();
+                    duracaoPulsoMiraNs = Math.abs(desvioCorrigido) <=
+                        MarechalConfig.MIRA_TELEOP_LIMIAR_PULSO_CURTO_GRAUS ?
+                        MarechalConfig.MIRA_TELEOP_PULSO_CURTO_NS :
+                        MarechalConfig.MIRA_TELEOP_PULSO_LONGO_NS;
+                    ultimoPulsoMiraNs = agoraNs;
                     estadoMira = desvioCorrigido > 0 ?
                         "GIRANDO A ESQUERDA" : "GIRANDO A DIREITA";
                 }
@@ -305,7 +379,21 @@ public class MarechalTeleOp extends LinearOpMode {
                 if (Double.isFinite(tensaoBateria) &&
                         tensaoBateria < MarechalDiagnostico.BATERIA_BAIXA_V)
                     telemetry.addLine("AVISO: BATERIA BAIXA");
+                String cameraFps = "SEM CAMERA";
+                if (portal != null) {
+                    try { cameraFps = MarechalConfig.format("%.1f", portal.getFps()); }
+                    catch (RuntimeException erro) { cameraFps = "SEM LEITURA"; }
+                }
                 telemetry.addData("Webcam", estadoCamera);
+                telemetry.addData("Camera FPS", cameraFps);
+                telemetry.addData("Grupo da mira", grupoMiraTravado == null ?
+                    "AGUARDANDO ALVO" : grupoMiraTravado);
+                telemetry.addData("Imagens com alvo", imagensNovas);
+                telemetry.addData("Captura tag", capturaObservadaNs == 0 ?
+                    "SEM TIMESTAMP" : Long.toString(capturaObservadaNs));
+                telemetry.addData("Ultima imagem", ultimaImagemNs == 0 ? "NENHUMA" :
+                    MarechalConfig.format("%.0f ms atras",
+                        (System.nanoTime() - ultimaImagemNs) / 1e6));
                 telemetry.addData("Tags vistas", tagsVisiveis);
                 telemetry.addData("Mira RB", estadoMira);
                 telemetry.addData("Celula", alvo == null ? "SEM ALVO DA ALIANCA" :

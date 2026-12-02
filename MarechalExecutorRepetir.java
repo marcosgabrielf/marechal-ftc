@@ -11,7 +11,8 @@ import java.util.List;
 final class MarechalExecutorRepetir {
     private static final class Tiro {
         final int numero;
-        final double inicio, fim;
+        final double inicio, fim, extraPlanejado;
+        final double potenciaPux, potenciaColetor;
         final boolean emMovimento;
         final boolean precisaRetomarRumo;
         MarechalTracaoRepetir.Pose antesDaMira;
@@ -19,15 +20,21 @@ final class MarechalExecutorRepetir {
         String mira = "PENDENTE", alimentador = "PENDENTE";
         boolean ignorarAlimentacao;
 
-        Tiro(int numero, List<MarechalGravacao.Amostra> amostras, int indice) {
+        Tiro(int numero, List<MarechalGravacao.Amostra> amostras, int indice,
+             double extraPlanejado) {
             this.numero = numero;
+            this.extraPlanejado = extraPlanejado;
             inicio = amostras.get(indice).tempo;
             boolean movimento = false;
+            MarechalGravacao.Amostra ultima = amostras.get(indice);
             while (indice < amostras.size() - 1 && amostras.get(indice).pedeTiro()) {
                 MarechalGravacao.Amostra a = amostras.get(indice++);
+                ultima = a;
                 movimento |= rodaEmMovimento(a) || rodaEmMovimento(amostras.get(indice));
             }
             fim = amostras.get(indice).tempo;
+            potenciaPux = ultima.pux * MarechalConfig.PUX_POTENCIA;
+            potenciaColetor = ultima.coletor;
             emMovimento = movimento;
             boolean retomar = false;
             for (int i = indice; i < amostras.size() && !retomar; i++)
@@ -43,7 +50,8 @@ final class MarechalExecutorRepetir {
         String linha() {
             return MarechalConfig.format(
                 "Tiro %d @ %.2f s | mira: %s | alimentador: %s | ligado %.2f / %.2f s | esperou %.2f s",
-                numero, inicio, mira, alimentador, alimentacao, fim - inicio, espera);
+                numero, inicio, mira, alimentador, alimentacao,
+                fim - inicio + extraPlanejado, espera);
         }
     }
 
@@ -53,6 +61,7 @@ final class MarechalExecutorRepetir {
     private final MarechalLancador lancador;
     private AprilTagProcessor tags;
     private final String alianca;
+    private final int slot;
     private final long prazo;
     private final MarechalGravacao.Trajeto trajeto;
     private final MarechalTracaoRepetir tracao;
@@ -63,7 +72,7 @@ final class MarechalExecutorRepetir {
 
     MarechalExecutorRepetir(LinearOpMode modo, DcMotor esquerdo, DcMotor direito,
                            DcMotor coletor, CRServo pux, MarechalLancador lancador,
-                           MarechalImu imu, AprilTagProcessor tags, String alianca,
+                           MarechalImu imu, AprilTagProcessor tags, String alianca, int slot,
                            MarechalGravacao.Trajeto trajeto, MarechalCalibracao.Dados calibracao,
                            long prazo) {
         this.modo = modo;
@@ -74,6 +83,7 @@ final class MarechalExecutorRepetir {
         this.lancador = lancador;
         this.tags = tags;
         this.alianca = alianca;
+        this.slot = slot;
         this.trajeto = trajeto;
         this.prazo = prazo;
         tracao = new MarechalTracaoRepetir(esquerdo, direito, imu, trajeto, calibracao);
@@ -109,9 +119,11 @@ final class MarechalExecutorRepetir {
                     }
                 }
                 MarechalGravacao.Amostra a = amostras.get(indice);
-                lancador.definirAlvo(a.alvoLancador);
-                lancador.atualizar(a.lancadorAtivo);
                 if (tiro != null && (!a.pedeTiro() || tempoPercurso >= tiro.fim)) {
+                    if (tiro.extraPlanejado > 0 && !tiro.ignorarAlimentacao) {
+                        String falha = alimentarExtra(tiro);
+                        if (falha != null) return falha;
+                    }
                     pux.setPower(0);
                     if (!tiro.ignorarAlimentacao) tiro.alimentador = "CONCLUIDO";
                     if (tiro.antesDaMira != null) {
@@ -129,8 +141,13 @@ final class MarechalExecutorRepetir {
                     return perdeuAlimentacao ? "CONCLUIDO COM FALHA DE ALIMENTACAO" : "CONCLUIDO";
                 }
 
+                lancador.definirAlvo(a.alvoLancador);
+                lancador.atualizar(a.lancadorAtivo);
+
                 if (a.pedeTiro() && tiro == null) {
-                    tiro = new Tiro(tiros.size() + 1, amostras, indice);
+                    double extra = slot == 2 && tiros.isEmpty() ?
+                        MarechalConfig.REPETIR_SLOT_2_ALIMENTACAO_EXTRA_S : 0;
+                    tiro = new Tiro(tiros.size() + 1, amostras, indice, extra);
                     tiros.add(tiro);
                     String falha = prepararMira(tiro, a);
                     if (!ativo()) return fimInterrompido();
@@ -180,6 +197,45 @@ final class MarechalExecutorRepetir {
             pux.setPower(0);
             lancador.parar();
         }
+    }
+
+    /** Pausa o relogio da gravacao e prolonga apenas o tiro do slot 2. */
+    private String alimentarExtra(Tiro tiro) {
+        tracao.parar();
+        long anterior = System.nanoTime();
+        double esperaExtra = 0;
+        coletor.setPower(0);
+        pux.setPower(0);
+        while (tiro.alimentacao < tiro.fim - tiro.inicio + tiro.extraPlanejado) {
+            if (!ativo()) return fimInterrompido();
+            long agora = System.nanoTime();
+            double intervalo = Math.max(0, agora - anterior) / 1e9;
+            anterior = agora;
+            lancador.atualizar(true);
+            if (lancador.pronto()) {
+                coletor.setPower(tiro.potenciaColetor);
+                pux.setPower(tiro.potenciaPux);
+                tiro.alimentacao += intervalo;
+                totalAlimentado += intervalo;
+            } else {
+                coletor.setPower(0);
+                pux.setPower(0);
+                esperaExtra += intervalo;
+                tiro.espera += intervalo;
+                if (esperaExtra >= MarechalConfig.REPETIR_LIMITE_ESPERA_TIRO_S ||
+                        lancador.estado().startsWith("ENCODER SEM SINAL")) {
+                    tiro.alimentador = "VELOCIDADE INSUFICIENTE NO EXTRA";
+                    tiro.ignorarAlimentacao = true;
+                    perdeuAlimentacao = true;
+                    break;
+                }
+            }
+            mostrar(tiro, "ALIMENTACAO EXTRA SLOT 2");
+            modo.idle();
+        }
+        coletor.setPower(0);
+        pux.setPower(0);
+        return null;
     }
 
     private String prepararMira(Tiro tiro, MarechalGravacao.Amostra a) {
